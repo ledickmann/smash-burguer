@@ -4,8 +4,9 @@ A memória de uma sessão para a outra. O plano é o [PLAN.md](./PLAN.md); o for
 
 | Fase | Situação | Branch |
 |---|---|---|
-| 1. Etapas 11 e 12 do visual | **pronta**, à espera do PR para a `develop` | `claude/fase-1-limpeza-visual` |
-| 2a em diante | não começou | — |
+| 1. Etapas 11 e 12 do visual | **pronta** e publicada em 27/12/2026 (PRs #68 e #69), junto com as correções de dependências (#70 e #71) | `claude/fase-1-limpeza-visual` |
+| 2a. Pedir sem conta | **etapa a em andamento**: passa no Postgres local; a migração ainda não foi aplicada no projeto real | `claude/fase-2a-pedido-sem-conta` |
+| 2b em diante | não começou | — |
 
 ## Fase 1: etapas 11 e 12 do visual (27/12/2026)
 

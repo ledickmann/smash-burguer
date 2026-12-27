@@ -1,8 +1,9 @@
 # Testes
 
-O projeto tem duas camadas de verificação:
+O projeto tem três camadas de verificação:
 
-- **Testes unitários** em `src/__tests__/` e, nas direções visuais, em `src/direcoes/**/__tests__/`, com Vitest, Vue Test Utils e jsdom. São 898 testes em 80 arquivos.
+- **Testes unitários** em `src/__tests__/` e, nas direções visuais, em `src/direcoes/**/__tests__/`, com Vitest, Vue Test Utils e jsdom. São 935 testes em 83 arquivos.
+- **Testes do banco** em `supabase/tests/`, com pgTAP, e uma prova com dois visitantes no servidor real. Eles rodam à mão ([Testes do banco](#testes-do-banco)).
 - **Verificação no navegador**, com os scripts Playwright + axe-core de `.claude/e2e/`: acessibilidade, fluxo de pedido, teclado e micro-interações. Eles rodam à mão contra o build e ainda não fazem parte do CI.
 
 ## Como rodar os testes unitários
@@ -82,7 +83,10 @@ Desde o Vitest 4, o relatório só lista os arquivos que os testes importam, a m
 | `useCepLookup.test.js` | 5 | Consulta de CEP, com o ViaCEP simulado: a resposta não vai para o console; o endereço do CEP anterior não vale durante a consulta do novo; a consulta em andamento é reaproveitada; a resposta atrasada de um CEP antigo é descartada sem encerrar o carregamento do atual; um CEP incompleto descarta a consulta em andamento; com o mesmo CEP digitado de novo, a resposta da primeira consulta não encerra a segunda |
 | `router.test.js` | 11 | Guard do cadastro: com sessão aberta, `/register` leva ao `?redirect=` interno ou a `/profile`; sem sessão, abre. Sem sessão, `/profile` leva ao login com o `redirect` de volta. O foco por rota age na troca de página, e não quando só a query muda. Painel: o `meta.requiresAdmin` fica no registro pai `/admin`, e cada rota do painel (inclusive Meu perfil e Configurações), sem sessão de admin, leva ao login do painel. A antiga página de testes `/playground` não existe e cai no 404. O `scrollBehavior`: com âncora, desconta o `scroll-padding-top` computado do `html` (§10.1 do `SPEC-material.md`); sem valor numérico, só a âncora; com uma âncora que não existe na página, o topo; sem âncora, o topo; a posição salva do voltar e avançar vence |
 | `lockfile-audit.test.js` | 6 | Script `.claude/lockfile-audit.py`, com a consulta ao npm trocada por uma resposta fixa: faixas com espaço depois do operador, pré-lançamentos (incluídos nas faixas, como no `npm audit`), curingas e versões parciais; uma alternativa em formato desconhecido (`^`, `~`, hífen) só vira erro quando a resposta depende dela; advisory que não casa com nenhuma versão do lockfile entra como "versão não identificada", e o script sai com 1. Roda no ambiente `node` e chama o Python do sistema (`py -3`, `python3` ou `python`); sem Python 3, os testes são pulados |
-| `repo-config.test.js` | 7 | Proteções do CI e do repositório, lidas dos próprios arquivos: actions do `deploy.yml` fixadas pelo SHA, com a versão em comentário; escrita (`pages: write` e `id-token: write`) só no job `deploy`, e o `build` sem guardar o token do checkout; `packageManager` com hash sha512 e nenhum `corepack yarn@x.y.z` no workflow; install com `--immutable --check-cache`; o `vitest.config.js` exclui `.claude/worktrees/**` e passa `--no-experimental-webstorage` aos workers, e o `eslint.config.js` ignora os worktrees; o `yarn.lock` com um Vite só, para os testes rodarem no mesmo que gera o site; `.gitignore` ignorando `.env`, `.env.[modo]`, o `.yarn/install-state.gz` e a pasta `.vscode/`, sem casar com nenhum arquivo rastreado. O `.gitignore` é avaliado num repositório temporário que só tem ele, sem o `.git/info/exclude` nem o gitignore global da máquina. Roda no ambiente `node`; sem git, o teste do `.gitignore` é pulado |
+| `supabaseClient.test.js` | 5 | Cliente do Supabase: só o endereço e a chave pública nova na config; um cliente só; a sessão em `smash-burger:visitor`, sem ler o `#` do endereço; nova tentativa se a biblioteca não carregar; cancelamento em 10 s |
+| `ordersService.test.js` | 27 | Pedidos no servidor, com a biblioteca de verdade e só o HTTP simulado: um visitante só, mesmo com dois cliques; o que vai ao servidor (sem nome, preço nem imagem); cada recusa do `place_order`; `busy` no 429 do login anônimo; `offline` sem rede, com erro 500 ou sem resposta em 10 s, sem nunca trocar de visitante por falha de rede; visitante apagado pela limpeza; lista vazia sem visitante, sem baixar a biblioteca |
+| `precos-servidor.test.js` | 3 | O cardápio carregado pela migração é o do `products.json`: produtos e adicionais, com preço e ordem |
+| `repo-config.test.js` | 9 | Proteções do CI e do repositório, lidas dos próprios arquivos: actions do `deploy.yml` fixadas pelo SHA, com a versão em comentário; escrita (`pages: write` e `id-token: write`) só no job `deploy`, e o `build` sem guardar o token do checkout; `packageManager` com hash sha512 e nenhum `corepack yarn@x.y.z` no workflow; install com `--immutable --check-cache`; o `vitest.config.js` exclui `.claude/worktrees/**` e passa `--no-experimental-webstorage` aos workers, e o `eslint.config.js` ignora os worktrees; o `yarn.lock` com um Vite só, para os testes rodarem no mesmo que gera o site; `.gitignore` ignorando `.env`, `.env.[modo]`, o `.yarn/install-state.gz` e a pasta `.vscode/`, sem casar com nenhum arquivo rastreado. O `.gitignore` é avaliado num repositório temporário que só tem ele, sem o `.git/info/exclude` nem o gitignore global da máquina. Roda no ambiente `node`; sem git, o teste do `.gitignore` é pulado |
 | `build-config.test.js` | 5 | Content-Security-Policy do `index.html`: a `<meta>` fica no `<head>`, antes de qualquer script ou estilo; scripts só da própria origem, conexões só com a própria origem, o ViaCEP e a BrasilAPI, `object-src 'none'`, `base-uri` e `form-action` restritos, sem `frame-ancestors` (ignorada em `<meta>`). Build: um `build()` do Vite com o `vite.config.js` do projeto, sobre uma entrada virtual, descarta `console.log` (inclusive dentro de uma arrow function com chaves) e mantém `console.warn` e `console.error`; as credenciais do admin de teste do `yarn dev` não vão para o build de produção, e um build fora da produção, como controle, as tem. O Vite decide o `import.meta.env.DEV` pelo `NODE_ENV`, que o teste troca com `vi.stubEnv`. Roda no ambiente `node` |
 | `password.test.js` | 7 | Hash de senha (`src/utils/password.js`): PBKDF2-SHA256 com 600 mil iterações e sal diferente a cada vez; confere a senha certa e recusa a errada; senha em texto de antes do hash entra e pede a troca; hash editado, vazio ou que não é texto é recusado sem lançar; hash com menos iterações entra e pede a troca; hash com iterações demais é recusado sem ser calculado; sem WebCrypto (HTTP fora de localhost), avisa em vez de dizer que a senha está errada |
 | `masks.test.js` | 17 | Máscaras de celular e CEP progressivas, sem sumir no meio da digitação; o campo com máscara não guarda um dígito a mais do que mostra e recusa letras no teclado, deixando passar teclas de controle |
@@ -113,6 +117,33 @@ No total, a cobertura é de 10% das linhas. Os testes se concentram nos arquivos
 Os números mudaram com o Vitest 4, e não com os testes, que continuam os mesmos. O provider V8 agora remapeia a cobertura pela AST do código, um cálculo mais preciso, e deixa de contar linhas sem código executável.
 
 As telas de cadastro, de perfil e de pagamento, o login do painel, as guards do cadastro, do perfil, do painel e da confirmação, a conferência do estado salvo, o hash de senha, as máscaras e as validações, e as telas do painel (produtos, pedidos, busca, detalhes, Meu perfil e Configurações, com o formulário de produto e os contadores da barra) e a Home do Material 3 ganharam testes em novembro de 2026, depois desta medição. As outras telas da loja, o utilitário `formatters` e o modal de personalização ainda não têm testes.
+
+## Testes do banco
+
+Os três arquivos de `supabase/tests/` usam pgTAP e rodam dentro de `begin … rollback`: não deixam nada no banco, nem gastam números de pedidos.
+
+| Arquivo | Testes | O que cobre |
+|---|---|---|
+| `01_acesso.sql` | 47 | Quem lê e quem escreve: cada visitante vê só os próprios pedidos com menos de 7 dias; ninguém insere, altera nem apaga direto; sem identificação, só o cardápio ativo |
+| `02_place_order.sql` | 63 | Total calculado no servidor, com adicionais; total diferente não grava; o mesmo envio devolve o mesmo pedido; nome, forma de pagamento e cada regra dos itens |
+| `03_limites.sql` | 12 | 10 pedidos por visitante em 24 horas, 20 linhas por pedido e 10.000 pedidos no total, cada um com o seu motivo |
+
+**No Postgres local**, com Docker e um Bash (no Windows, o Git Bash):
+
+```bash
+docker run -d --name smash-pg -e POSTGRES_USER=supabase_admin -e POSTGRES_DB=postgres -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
+docker exec smash-pg bash -c 'apt-get update -q && apt-get install -yq postgresql-17-pgtap'
+docker exec -i smash-pg psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q < supabase/local/auth-simulado.sql
+for m in supabase/migrations/*.sql; do docker exec -i smash-pg psql -U postgres -v ON_ERROR_STOP=1 -1q < "$m"; done
+for t in supabase/tests/*.sql; do docker exec -i smash-pg psql -U postgres -v ON_ERROR_STOP=1 -Atq < "$t"; done
+docker rm -f smash-pg
+```
+
+Procure por `not ok` e `ERROR` na saída. O `postgres` local não é superusuário, como no Supabase.
+
+**No projeto real**, cole cada arquivo inteiro no `execute_sql` do conector, depois da trava da seção 3.6 do `docs/evolucao/PLAN.md`. As linhas do pgTAP saem juntas no fim, porque o conector só devolve o último resultado.
+
+**Prova com dois visitantes:** `node supabase/tests/prova-visitantes.mjs`, só com a chave pública. Cada execução deixa um pedido no banco. Os visitantes ficam guardados na pasta temporária do sistema e são reaproveitados.
 
 ## Verificação no navegador
 

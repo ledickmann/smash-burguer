@@ -20,7 +20,7 @@ O projeto usa Yarn 3.8.7, fixado com o hash sha512 em `packageManager` no `packa
 export COREPACK_NPM_REGISTRY=https://registry.npmjs.org
 corepack yarn@3.8.7 install --immutable
 corepack yarn@3.8.7 build
-npx vitest run                             # 898 testes
+npx vitest run                             # 935 testes
 npx eslint .                               # deve dar 0 erros
 corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/smash-burguer/ (em background)
 ```
@@ -74,6 +74,14 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
     1. se a versão corrigida já está no lockfile, `corepack yarn@3.8.7 dedupe <pacote>`; senão, `corepack yarn@3.8.7 up -R <pacote>` (menos o Vite, acima);
     2. se o pai não aceita a versão corrigida, suba o pai, como o `jsdom` 26 → 31 por causa do `parse5`;
     3. não traga versão publicada há menos de 7 dias (`npm view <pacote> time --json`), salvo se a correção só existir nela: troque com `corepack yarn@3.8.7 set resolution "<pacote>@npm:<faixa>" npm:<versão>`.
+
+## Supabase
+
+- **Projeto:** `smash-burger`, id `angujojpwssxkjwxrehb` (o mesmo do `src/config/supabase.js`). A organização tem outro projeto ativo: antes de cada comando no banco, siga a trava da seção 3.6 do `PLAN.md`.
+- **Chaves:** o repositório é público. No código entram só o endereço e a `sb_publishable_`; o `repo-config.test.js` reprova chave secreta e token.
+- **Migrações:** em `supabase/migrations/`, aplicadas pelo conector com o mesmo conteúdo do arquivo, depois de os testes passarem no Postgres local (TESTING.md, "Testes do banco"). Não edite uma migração já aplicada: crie outra.
+- **Testes do banco:** `supabase/tests/*.sql`, sempre dentro de `begin … rollback`. O `restart` da numeração no começo de cada um fica: sem ele, cada rodada gastaria números de pedidos de verdade.
+- **Visitantes:** cada rede cria cerca de 30 por hora. O `prova-visitantes.mjs` reaproveita os dele.
 
 ## Convenções do código (SPEC)
 
