@@ -77,12 +77,12 @@
 
   &:disabled {
     border-color: var(--m3-outline-variant);
-    color: var(--color-ink-disabled);
+    color: var(--m3-desabilitado-conteudo);
     cursor: not-allowed;
   }
 
   &:disabled::placeholder {
-    color: var(--color-ink-disabled);
+    color: var(--m3-desabilitado-conteudo);
   }
 }
 
@@ -103,7 +103,7 @@
 
 .form-group.is-disabled .form-group__label,
 .form-group.is-disabled .form-group__help {
-  color: var(--color-ink-disabled);
+  color: var(--m3-desabilitado-conteudo);
 }
 
 // Select: a lista continua nativa; a seta do Font Awesome fica a 12 px da borda, a 16 do texto
@@ -130,7 +130,7 @@
 }
 
 .form-group.is-disabled .form-group__seta {
-  color: var(--color-ink-disabled);
+  color: var(--m3-desabilitado-conteudo);
 }
 
 .form-group__field--textarea {
@@ -172,7 +172,7 @@
   cursor: pointer;
 
   &:disabled {
-    color: var(--color-ink-disabled);
+    color: var(--m3-desabilitado-conteudo);
     cursor: not-allowed;
 
     &::before {

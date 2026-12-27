@@ -44,11 +44,11 @@ export const compor = ([r, g, b, alfa = 1], [fr, fg, fb]) => [
 
 /**
  * Mede um par. `ler(token)` devolve o valor CSS do token (sem o "--"), já com os var() resolvidos.
- * O fundo translúcido é composto sobre `par.sobre` (padrão: color-bg); a frente, sobre o fundo.
+ * O fundo translúcido é composto sobre `par.sobre` (padrão: m3-surface); a frente, sobre o fundo.
  * @returns {number|null} a razão, ou null se algum valor não for uma cor simples
  */
 export const medirPar = (ler, par) => {
-  const base = lerCor(ler(par.sobre ?? "color-bg"));
+  const base = lerCor(ler(par.sobre ?? "m3-surface"));
   const fundo = lerCor(ler(par.fundo));
   const frente = lerCor(ler(par.frente));
   if (!base || !fundo || !frente) return null;
@@ -134,29 +134,27 @@ export const PARES_OUTRAS_TELAS = [
 ];
 
 // 3. Os dos componentes reais que aparecem também nas Homes do acervo (modal Personalizar, toast e
-// skip link), copiados de src/direcoes/contraste.js
+// skip link), copiados de src/direcoes/contraste.js e medidos pelos papéis. Sem os do campo com fundo,
+// que ficou só com contorno (desenho da Conta, §5.1)
 export const PARES_COMUNS = [
-  { frente: "color-ink", fundo: "color-bg", minimo: 4.5, onde: "texto principal na página" },
-  { frente: "color-ink-muted", fundo: "color-bg", minimo: 4.5, onde: "texto secundário" },
-  { frente: "color-ink", fundo: "color-surface-2", minimo: 4.5, onde: "modal Personalizar" },
-  { frente: "color-ink-muted", fundo: "color-surface-2", minimo: 4.5, onde: "ajuda e descrição no modal" },
-  { frente: "color-ink", fundo: "color-surface-3", minimo: 4.5, onde: "aviso (toast)" },
-  { frente: "color-ink", fundo: "color-input", minimo: 4.5, onde: "texto do campo" },
-  { frente: "color-ink-subtle", fundo: "color-input", minimo: 4.5, onde: "placeholder da observação" },
-  { frente: "color-accent-ink", fundo: "color-accent", minimo: 4.5, onde: "botão primário e skip link" },
-  { frente: "color-accent-ink", fundo: "color-accent-hover", minimo: 4.5, onde: "primário no hover" },
-  { frente: "color-accent-ink", fundo: "color-accent-pressed", minimo: 4.5, onde: "primário pressionado" },
-  { frente: "color-danger", fundo: "color-surface-2", minimo: 4.5, onde: "erro no modal" },
-  { frente: "color-success", fundo: "color-surface-3", minimo: 3, onde: "ícone de sucesso no aviso" },
-  { frente: "color-border-strong", fundo: "color-surface-2", minimo: 3, onde: "borda do campo e do stepper da Quantidade" },
-  { frente: "color-border-strong", fundo: "color-input", minimo: 3, onde: "borda do campo" },
-  { frente: "color-accent", fundo: "color-surface-2", minimo: 3, onde: "indicador" },
-  { frente: "color-focus", fundo: "color-bg", minimo: 3, onde: "anel de foco na página" },
-  { frente: "color-focus", fundo: "color-surface-2", minimo: 3, onde: "anel de foco no modal" },
+  { frente: "m3-on-surface", fundo: "m3-surface", minimo: 4.5, onde: "texto principal na página" },
+  { frente: "m3-on-surface-variant", fundo: "m3-surface", minimo: 4.5, onde: "texto secundário" },
+  { frente: "m3-on-surface", fundo: "m3-surface-container", minimo: 4.5, onde: "modal Personalizar" },
+  { frente: "m3-on-surface-variant", fundo: "m3-surface-container", minimo: 4.5, onde: "ajuda e descrição no modal" },
+  { frente: "m3-on-surface", fundo: "m3-surface-container-high", minimo: 4.5, onde: "aviso (toast)" },
+  { frente: "m3-on-primary", fundo: "m3-primary", minimo: 4.5, onde: "botão primário e skip link" },
+  { frente: "m3-on-primary", fundo: "m3-primary-hover", minimo: 4.5, onde: "primário no hover" },
+  { frente: "m3-on-primary", fundo: "m3-primary-pressed", minimo: 4.5, onde: "primário pressionado" },
+  { frente: "m3-error", fundo: "m3-surface-container", minimo: 4.5, onde: "erro no modal" },
+  { frente: "m3-sucesso", fundo: "m3-surface-container-high", minimo: 3, onde: "ícone de sucesso no aviso" },
+  { frente: "m3-outline", fundo: "m3-surface-container", minimo: 3, onde: "borda do campo e do stepper da Quantidade" },
+  { frente: "m3-primary", fundo: "m3-surface-container", minimo: 3, onde: "indicador" },
+  { frente: "m3-secondary", fundo: "m3-surface", minimo: 3, onde: "anel de foco na página" },
+  { frente: "m3-secondary", fundo: "m3-surface-container", minimo: 3, onde: "anel de foco no modal" },
 ];
 
-// 4. Os das telas que ainda têm a estrutura da Brasa (pelos apelidos) e que os grupos acima não
-// cobrem: vêm da lista que o tokens-contrast.mjs media até a etapa 1. Saem quando a tela migrar.
+// 4. Os das telas que ainda têm a estrutura da Brasa e que os grupos acima não cobrem: vêm
+// da lista que o tokens-contrast.mjs media até a etapa 1. Saem quando a tela migrar.
 export const PARES_TELAS_BRASA = [
   { frente: "m3-on-primary", fundo: "m3-sucesso", minimo: 4.5, onde: "face Adicionado do botão da Brasa" },
 ];
