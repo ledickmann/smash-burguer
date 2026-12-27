@@ -19,7 +19,7 @@ begin
     'pix', null, 4.99 * p_linhas);
 end $$;
 
-insert into tap (linha) select plan(13);
+insert into tap (linha) select plan(14);
 
 -- Por visitante: 5 de ontem não contam; 9 de hoje deixam lugar para mais um
 insert into public.orders (visitor_id, request_id, payment_method, items, total, created_at)
@@ -37,9 +37,10 @@ insert into tap (linha) select is((select count(*) from public.orders where visi
 
 -- Linhas por pedido
 insert into tap (linha) select is(pg_temp.pedir('bbbbbbbb-0000-4000-8000-000000000002', 20) ->> 'result', 'created', '20 linhas são aceitas, e o limite do A não vale para o B');
-insert into tap (linha) select ok(exists (
-  select 1 from pg_locks where pid = pg_backend_pid() and locktype = 'advisory' and objsubid = 2 and granted),
-  'antes de gravar, pega a trava comum a todos, sem a qual envios simultâneos passariam dos 10.000');
+-- A trava só solta no fim da transação, e quem pede consegue esticá-la com um filtro lento na URL
+insert into tap (linha) select ok(not exists (
+  select 1 from pg_locks where pid = pg_backend_pid() and locktype = 'advisory' and objsubid = 2),
+  'longe do teto, não há trava comum: um visitante não atrasa os outros');
 insert into tap (linha) select is(pg_temp.pedir('bbbbbbbb-0000-4000-8000-000000000002', 21),
   '{"result":"limit","reason":"lines"}', '21 linhas são recusadas');
 insert into tap (linha) select is((select count(*) from public.orders where visitor_id = 'bbbbbbbb-0000-4000-8000-000000000002'),
@@ -51,6 +52,9 @@ select 'cccccccc-0000-4000-8000-000000000003', gen_random_uuid(), 'pix', '[]', 1
 from generate_series(1, 9999 - (select count(*) from public.orders));
 insert into tap (linha) select is(pg_temp.pedir('bbbbbbbb-0000-4000-8000-000000000002', 1, 'bbbbbbbb-0000-4000-8000-0000000000bb') ->> 'result',
   'created', 'o pedido de número 10.000 é aceito');
+insert into tap (linha) select ok(exists (
+  select 1 from pg_locks where pid = pg_backend_pid() and locktype = 'advisory' and objsubid = 2 and granted),
+  'perto do teto, há: sem ela, envios simultâneos passariam dos 10.000');
 insert into tap (linha) select is(pg_temp.pedir('bbbbbbbb-0000-4000-8000-000000000002', 1),
   '{"result":"limit","reason":"total"}', 'o 10.001 é recusado');
 insert into tap (linha) select is(pg_temp.pedir('aaaaaaaa-0000-4000-8000-000000000001', 1),
