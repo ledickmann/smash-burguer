@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -127,5 +127,41 @@ describe.skipIf(!GIT)('.gitignore', () => {
     const rastreados = git(RAIZ, ['ls-files', '-z']).stdout.split('\0').filter(Boolean);
     expect(rastreados).not.toHaveLength(0);
     expect(ignorados(rastreados)).toEqual([]);
+  });
+});
+
+// O repositório é público. A chave sb_publishable_ pode ficar no código; a secreta e os tokens, não.
+// O formato inteiro, e não a menção: o PLAN.md cita os dois prefixos
+const SEGREDOS = 'sb_secret_[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}';
+
+const arquivosComSegredo = (pasta) => {
+  const r = git(pasta, ['grep', '-lIE', '-e', SEGREDOS]);
+  if (r.status !== 0 && r.status !== 1) throw new Error(`git grep falhou: ${r.stderr}`);
+  return r.stdout.split('\n').filter(Boolean);
+};
+
+describe.skipIf(!GIT)('segredos do Supabase', () => {
+  it('nenhum arquivo versionado tem chave secreta nem token', () => {
+    expect(arquivosComSegredo(RAIZ)).toEqual([]);
+  });
+
+  it('controle: a busca acha os dois formatos e aceita a menção e a chave pública', () => {
+    const pasta = mkdtempSync(join(tmpdir(), 'segredos-'));
+    try {
+      git(pasta, ['init', '-q', '--template=']);
+      const letras = 'a'.repeat(24);
+      const arquivos = {
+        'chave.js': `const chave = 'sb_secret_${letras}';`,
+        'token.md': `token: eyJ${letras}.eyJ${letras}.${letras}`,
+        'mencao.md': 'A `sb_secret_…` e as chaves antigas (`eyJ…`) não entram aqui.',
+        'publica.js': `const chave = 'sb_publishable_${letras}';`,
+      };
+      for (const [nome, texto] of Object.entries(arquivos)) writeFileSync(join(pasta, nome), texto);
+      git(pasta, ['add', '.']);
+
+      expect(arquivosComSegredo(pasta)).toEqual(['chave.js', 'token.md']);
+    } finally {
+      rmSync(pasta, { recursive: true, force: true });
+    }
   });
 });

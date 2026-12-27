@@ -1,0 +1,303 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { SUPABASE_URL } from '@/config/supabase';
+
+// A biblioteca é a de verdade; só o servidor é simulado, por endereço
+const VISITOR_KEY = 'smash-burger:visitor';
+const LOGIN = '/auth/v1/signup';
+const RENOVACAO = '/auth/v1/token';
+const SAIDA = '/auth/v1/logout';
+const PEDIR = '/rest/v1/rpc/place_order';
+const LISTAR = '/rest/v1/orders';
+
+const agora = () => Math.floor(Date.now() / 1000);
+const sessao = (nome, expiraEm = 3600) => ({
+  access_token: `acesso-${nome}`,
+  refresh_token: `renova-${nome}`,
+  token_type: 'bearer',
+  expires_in: expiraEm,
+  expires_at: agora() + expiraEm,
+  user: { id: nome, is_anonymous: true },
+});
+const responde = (corpo, status = 200) => () =>
+  new Response(JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } });
+const semRede = () => {
+  throw new TypeError('Failed to fetch');
+};
+const semResposta = (url, { signal }) =>
+  new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+
+let servidor;
+const chamadas = (caminho) => fetch.mock.calls.filter(([url]) => new URL(url).pathname === caminho);
+const corpoDe = ([, init]) => JSON.parse(init.body);
+const tokenDe = ([, init]) => new Headers(init.headers).get('Authorization');
+
+const linha = {
+  id: 1001,
+  customer_name: null,
+  payment_method: 'pix',
+  items: [{ productId: 1, category: 'foods', name: 'Cheese Bacon', unitPrice: 25.99, quantity: 1 }],
+  total: 25.99,
+  status: 'pending',
+  created_at: '2026-12-27T12:00:00+00:00',
+};
+const pedido = {
+  id: 1001,
+  date: '2026-12-27T12:00:00+00:00',
+  status: 'pending',
+  total: 25.99,
+  paymentMethod: 'pix',
+  customerName: null,
+  items: linha.items,
+};
+const envio = {
+  requestId: 'aaaaaaaa-0000-4000-8000-0000000000aa',
+  items: [
+    {
+      productId: 1,
+      category: 'foods',
+      name: 'Cheese Bacon',
+      image: 'data:image/png;base64,AAAA',
+      unitPrice: 29.49,
+      quantity: 2,
+      removedIngredients: ['Tomate'],
+      additionals: [{ name: 'Bacon', price: 3.5, quantity: 1 }],
+      observation: 'bem passado',
+    },
+  ],
+  paymentMethod: 'pix',
+  customerName: 'Ana',
+  expectedTotal: 58.98,
+};
+
+let createOrder;
+let listOrders;
+
+beforeEach(async () => {
+  localStorage.clear();
+  servidor = {
+    [LOGIN]: responde(sessao('novo')),
+    [SAIDA]: () => new Response(null, { status: 204 }),
+    [PEDIR]: responde({ result: 'created', order: linha }),
+    [LISTAR]: responde([linha]),
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url, init) => {
+      const { origin, pathname } = new URL(url);
+      if (origin !== SUPABASE_URL || !servidor[pathname]) throw new Error(`chamada inesperada: ${url}`);
+      return servidor[pathname](url, init);
+    }),
+  );
+  // A biblioteca avisa no console a cada falha de rede
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.resetModules();
+  ({ createOrder, listOrders } = await import('@/services/ordersService'));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const guardar = (dados) => localStorage.setItem(VISITOR_KEY, JSON.stringify(dados));
+
+describe('createOrder', () => {
+  it('cria o visitante no primeiro pedido e devolve o pedido no modelo do site', async () => {
+    expect(await createOrder(envio)).toEqual({ result: 'created', order: pedido });
+    expect(chamadas(LOGIN)).toHaveLength(1);
+    expect(tokenDe(chamadas(PEDIR)[0])).toBe('Bearer acesso-novo');
+    expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-novo');
+  });
+
+  it('manda as escolhas, sem nome, preço nem imagem, que são do servidor', async () => {
+    await createOrder(envio);
+
+    expect(corpoDe(chamadas(PEDIR)[0])).toEqual({
+      p_request_id: envio.requestId,
+      p_items: [
+        {
+          productId: 1,
+          category: 'foods',
+          quantity: 2,
+          removedIngredients: ['Tomate'],
+          additionals: [{ name: 'Bacon', quantity: 1 }],
+          observation: 'bem passado',
+        },
+      ],
+      p_payment_method: 'pix',
+      p_customer_name: 'Ana',
+      p_expected_total: 58.98,
+    });
+  });
+
+  it('usa o visitante que o navegador já tem', async () => {
+    guardar(sessao('antigo'));
+    await createOrder(envio);
+
+    expect(chamadas(LOGIN)).toHaveLength(0);
+    expect(tokenDe(chamadas(PEDIR)[0])).toBe('Bearer acesso-antigo');
+  });
+
+  it('dois cliques ao mesmo tempo criam um visitante só', async () => {
+    await Promise.all([createOrder(envio), createOrder(envio)]);
+
+    expect(chamadas(LOGIN)).toHaveLength(1);
+    expect(chamadas(PEDIR).map(tokenDe)).toEqual(['Bearer acesso-novo', 'Bearer acesso-novo']);
+  });
+
+  it.each([
+    { result: 'total_changed', items: linha.items, total: 25.99 },
+    { result: 'unavailable', names: ['Batata Frita'] },
+    { result: 'invalid' },
+    { result: 'limit', reason: 'visitor' },
+    { result: 'limit', reason: 'lines' },
+    { result: 'limit', reason: 'total' },
+  ])('repassa a recusa do servidor: $result $reason', async (recusa) => {
+    servidor[PEDIR] = responde(recusa);
+
+    expect(await createOrder(envio)).toEqual(recusa);
+  });
+
+  it('texto que o banco não consegue ler vira invalid, e não servidor fora', async () => {
+    servidor[PEDIR] = responde({ code: '22P02', message: 'invalid input syntax for type json' }, 400);
+
+    expect(await createOrder(envio)).toEqual({ result: 'invalid' });
+  });
+
+  it('o limite de visitantes novos da rede (429) vira busy, sem tentar o pedido', async () => {
+    servidor[LOGIN] = responde({ code: 429, error_code: 'over_request_rate_limit', msg: 'Request rate limit reached' }, 429);
+
+    expect(await createOrder(envio)).toEqual({ result: 'busy' });
+    expect(chamadas(PEDIR)).toHaveLength(0);
+  });
+
+  it.each([
+    ['o login anônimo cai', LOGIN, semRede],
+    ['o login anônimo dá erro 500', LOGIN, responde({ msg: 'erro' }, 500)],
+    ['o pedido cai', PEDIR, semRede],
+    ['o pedido dá erro 500', PEDIR, responde({ message: 'erro' }, 500)],
+  ])('quando %s, é offline', async (_, caminho, falha) => {
+    servidor[caminho] = falha;
+
+    expect(await createOrder(envio)).toEqual({ result: 'offline' });
+  });
+
+  it('sem resposta em 10 s, é offline', async () => {
+    vi.useFakeTimers();
+    guardar(sessao('antigo'));
+    servidor[PEDIR] = semResposta;
+    const resultado = createOrder(envio);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(await resultado).toEqual({ result: 'offline' });
+  });
+
+  it('sem rede para renovar a sessão, é offline em até 10 s e o visitante continua o mesmo', async () => {
+    vi.useFakeTimers();
+    guardar(sessao('antigo', -60));
+    servidor[RENOVACAO] = semRede;
+    const resultado = createOrder(envio);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await resultado).toEqual({ result: 'offline' });
+
+    // A biblioteca ainda insiste por uns 25 s, e um segundo toque recebe a falha guardada dela
+    await vi.advanceTimersByTimeAsync(40_000);
+    const segundo = createOrder(envio);
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(await segundo).toEqual({ result: 'offline' });
+    expect(chamadas(LOGIN)).toHaveLength(0);
+    expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-antigo');
+  });
+
+  it('com a renovação recusada (visitante apagado), cria outro e pede', async () => {
+    guardar(sessao('antigo', -60));
+    servidor[RENOVACAO] = responde({ code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }, 400);
+
+    expect((await createOrder(envio)).result).toBe('created');
+    expect(tokenDe(chamadas(PEDIR)[0])).toBe('Bearer acesso-novo');
+  });
+
+  describe('visitante apagado com a sessão ainda no navegador', () => {
+    const chaveEstrangeira = responde({ code: '23503', message: 'violates foreign key constraint' }, 409);
+
+    it('troca de visitante e tenta uma vez, com o mesmo request_id', async () => {
+      guardar(sessao('antigo'));
+      servidor[PEDIR] = vi.fn(responde({ result: 'created', order: linha })).mockImplementationOnce(chaveEstrangeira);
+
+      expect(await createOrder(envio)).toEqual({ result: 'created', order: pedido });
+      expect(chamadas(PEDIR).map(tokenDe)).toEqual(['Bearer acesso-antigo', 'Bearer acesso-novo']);
+      expect(chamadas(PEDIR).map((c) => corpoDe(c).p_request_id)).toEqual([envio.requestId, envio.requestId]);
+      expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-novo');
+    });
+
+    it('não insiste uma segunda vez', async () => {
+      guardar(sessao('antigo'));
+      servidor[PEDIR] = chaveEstrangeira;
+
+      expect(await createOrder(envio)).toEqual({ result: 'offline' });
+      expect(chamadas(PEDIR)).toHaveLength(2);
+      expect(chamadas(LOGIN)).toHaveLength(1);
+    });
+  });
+});
+
+describe('listOrders', () => {
+  it('sem visitante no navegador, devolve lista vazia sem carregar a biblioteca nem chamar o servidor', async () => {
+    const getSupabase = vi.fn();
+    vi.resetModules();
+    vi.doMock('@/services/supabaseClient', async (original) => ({ ...(await original()), getSupabase }));
+    const servico = await import('@/services/ordersService');
+    vi.doUnmock('@/services/supabaseClient');
+
+    expect(await servico.listOrders()).toEqual({ result: 'ok', orders: [] });
+    expect(getSupabase).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('lista os pedidos do visitante, do mais novo ao mais antigo, no modelo do site', async () => {
+    guardar(sessao('antigo'));
+
+    expect(await listOrders()).toEqual({ result: 'ok', orders: [pedido] });
+    const [chamada] = chamadas(LISTAR);
+    expect(tokenDe(chamada)).toBe('Bearer acesso-antigo');
+    expect(new URL(chamada[0]).searchParams.get('order')).toBe('id.desc');
+  });
+
+  it('com a renovação recusada (visitante apagado), devolve lista vazia, e não erro', async () => {
+    guardar(sessao('antigo', -60));
+    servidor[RENOVACAO] = responde({ code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }, 400);
+
+    expect(await listOrders()).toEqual({ result: 'ok', orders: [] });
+    expect(chamadas(LISTAR)).toHaveLength(0);
+    expect(chamadas(LOGIN)).toHaveLength(0);
+  });
+
+  it.each([
+    ['a consulta cai', LISTAR, semRede],
+    ['a consulta dá erro 500', LISTAR, responde({ message: 'erro' }, 500)],
+  ])('quando %s, é offline, e não lista vazia', async (_, caminho, falha) => {
+    vi.useFakeTimers();
+    guardar(sessao('antigo'));
+    servidor[caminho] = falha;
+    const resultado = listOrders();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(await resultado).toEqual({ result: 'offline' });
+  });
+
+  it('sem rede para renovar a sessão, é offline em até 10 s', async () => {
+    vi.useFakeTimers();
+    guardar(sessao('antigo', -60));
+    servidor[RENOVACAO] = semRede;
+    const resultado = listOrders();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await resultado).toEqual({ result: 'offline' });
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    const segunda = listOrders();
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(await segunda).toEqual({ result: 'offline' });
+  });
+});
