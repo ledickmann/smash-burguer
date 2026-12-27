@@ -159,11 +159,53 @@ export const validateCEPFormat = (cep) => {
   return { isValid: true, message: "" };
 };
 
-// Sem um limite, um ViaCEP que não responde deixava o envio do cadastro esperando para sempre
-const CEP_TIMEOUT_MS = 8000;
+// Limite de cada consulta. Sem ele, um serviço que não responde deixava o envio do cadastro
+// esperando para sempre
+const CEP_TIMEOUT_MS = 4000;
+
+const fetchJson = async (url) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CEP_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    return { status: response.status, data: await response.json() };
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+// Uma resposta sem cidade ou UF não é um endereço (aviso de limite de uso, por exemplo)
+const toAddress = (street, neighborhood, city, state) => {
+  if (!city || !state) throw new Error("Resposta sem cidade ou UF");
+  return { street: street ?? "", neighborhood: neighborhood ?? "", city, state };
+};
+
+// As duas consultas devolvem o endereço, ou null se o CEP não existe, e lançam se o serviço falhar
+const fetchViaCep = async (digits) => {
+  const { data } = await fetchJson(`https://viacep.com.br/ws/${digits}/json/`);
+  if (data.erro) return null;
+  return toAddress(data.logradouro, data.bairro, data.localidade, data.uf);
+};
+
+const fetchBrasilApi = async (digits) => {
+  const { status, data } = await fetchJson(`https://brasilapi.com.br/api/cep/v1/${digits}`);
+  if (status === 404) return null;
+  return toAddress(data.street, data.neighborhood, data.city, data.state);
+};
+
+// A BrasilAPI é só a reserva: ela aceita alguns CEPs que não existem (99999-999 volta com rua),
+// então o "não encontrado" do ViaCEP vale, e ela só entra quando ele falha
+const fetchAddress = async (digits) => {
+  try {
+    return await fetchViaCep(digits);
+  } catch (error) {
+    console.warn("ViaCEP indisponível, consultando a BrasilAPI:", error);
+    return fetchBrasilApi(digits);
+  }
+};
 
 /**
- * Valida o CEP, realizando requisição à API ViaCEP para buscar o endereço correspondente.
+ * Valida o CEP e busca o endereço dele no ViaCEP ou, se ele falhar, na BrasilAPI.
  *
  * @param {string} cep - O CEP a ser validado (pode conter formatação).
  * @returns {Promise<Object>} Objeto promissor contendo isValid, mensagem e o endereço (se aplicável).
@@ -182,31 +224,11 @@ export const validateCEP = async (cep) => {
     };
   }
 
-  // Busca o CEP (endereço) na API ViaCEP
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), CEP_TIMEOUT_MS);
   try {
-    const response = await fetch(`https://viacep.com.br/ws/${cleanCEP}/json/`, { signal: controller.signal });
-    const data = await response.json();
-
-    if (data.erro) {
-      return {
-        isValid: false,
-        message: "CEP não encontrado.",
-        address: null,
-      };
-    }
-
-    return {
-      isValid: true,
-      message: "",
-      address: {
-        street: data.logradouro,
-        neighborhood: data.bairro,
-        city: data.localidade,
-        state: data.uf,
-      }
-    };
+    const address = await fetchAddress(cleanCEP);
+    return address
+      ? { isValid: true, message: "", address }
+      : { isValid: false, message: "CEP não encontrado.", address: null };
   } catch (error) {
     console.error('Erro de requisição:', error);
     return {
@@ -214,7 +236,5 @@ export const validateCEP = async (cep) => {
       message: "Não foi possível consultar o CEP agora. Tente de novo.",
       address: null,
     };
-  } finally {
-    clearTimeout(timer);
   }
 };

@@ -58,7 +58,7 @@
             inputmode="numeric"
             autocomplete="postal-code"
             :error="cepError"
-            :helper="cep.loading.value ? 'Buscando endereço…' : 'Consultamos o CEP no ViaCEP para preencher rua, bairro, cidade e UF.'"
+            :helper="cep.loading.value ? 'Buscando endereço…' : 'Consultamos o CEP no ViaCEP ou na BrasilAPI para preencher rua, bairro, cidade e UF.'"
             :loading="cep.loading.value"
             live
             required

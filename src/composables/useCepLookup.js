@@ -1,4 +1,4 @@
-// Consulta de CEP no ViaCEP com estado de carregamento (cadastro e perfil).
+// Consulta de CEP (ViaCEP, com a BrasilAPI de reserva) com estado de carregamento (cadastro e perfil).
 import { ref } from "vue";
 import { validateCEP } from "@/utils/validators";
 
