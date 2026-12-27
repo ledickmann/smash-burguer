@@ -31,11 +31,28 @@ create table auth.users (
   created_at         timestamptz,
   raw_user_meta_data jsonb
 );
-grant all on auth.users to postgres;
+create table auth.sessions (
+  id         uuid primary key,
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  ip         inet,
+  user_agent text
+);
+grant all on auth.users, auth.sessions to postgres;
 
 create function auth.uid() returns uuid language sql stable as $$
   select coalesce(
     nullif(current_setting('request.jwt.claim.sub', true), ''),
     (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
   )::uuid
+$$;
+
+-- O postgres não pode criar esta extensão: no Supabase, quem cria por ele é a plataforma, com estas permissões
+do $$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension pg_cron;
+    grant usage on schema cron to postgres;
+    grant all on all tables in schema cron to postgres;
+  end if;
+end;
 $$;
