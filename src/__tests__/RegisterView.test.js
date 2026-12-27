@@ -115,6 +115,38 @@ describe('RegisterView', () => {
     expect(register).toHaveBeenCalledTimes(1);
   });
 
+  it('com o ViaCEP sem resposta, a consulta desiste em 8 s, mostra o erro e o envio volta a funcionar', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    // O primeiro CEP nunca responde: só termina se a própria consulta for cancelada
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url, { signal } = {}) =>
+        url.includes('88370000')
+          ? new Promise((_, reject) => {
+              signal?.addEventListener('abort', () => reject(new DOMException('Cancelada', 'AbortError')));
+            })
+          : Promise.resolve(viaCepResponse('Praça da Sé', 'São Paulo'))
+      )
+    );
+    const wrapper = await mountRegister();
+    await fillForm(wrapper);
+    await wrapper.find('#CEP').setValue('88370000');
+    await wrapper.find('form').trigger('submit');
+
+    await vi.advanceTimersByTimeAsync(7900);
+    expect(wrapper.find('#CEP-ajuda').text()).toContain('Buscando endereço…');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(wrapper.find('#CEP-erro').text()).toContain('Não foi possível consultar o CEP agora. Tente de novo.');
+    expect(localStorage.getItem(ACCOUNT_KEY)).toBeNull();
+
+    await wrapper.find('#CEP').setValue('01001000');
+    await flushPromises();
+    await wrapper.find('form').trigger('submit');
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.waitFor(() => expect(localStorage.getItem(ACCOUNT_KEY)).not.toBeNull());
+    expect(JSON.parse(localStorage.getItem(ACCOUNT_KEY)).address).toMatchObject({ street: 'Praça da Sé' });
+  });
+
   it('com CEP único da cidade (sem rua), pede a rua e só cria a conta com ela', async () => {
     vi.stubGlobal(
       'fetch',
