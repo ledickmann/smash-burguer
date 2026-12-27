@@ -329,14 +329,21 @@ for (const w of widths) {
     check(texto === 'Ver pedido' && aberta === '#/confirmation #1001' && s.pedidos.length === 1, 'se a confirmação não abre, o aviso diz que o pedido foi recebido, e "Ver pedido" a abre sem criar outro', `${texto} → ${aberta}, ${s.pedidos.length} pedido(s)`);
     await c.close();
   }
-  {
+  for (const deNovo of [false, true]) {
     const { c, s, p, botao } = await noPagamento();
     s.atraso = 2500;
     await botao.click();
+    // O atraso é lido quando o envio chega, depois de criado o visitante
+    while (!s.chamadas.some((chamada) => chamada.endsWith('/place_order'))) await p.waitForTimeout(50);
     await p.locator('a.m3-fab').click();
     await p.getByRole('link', { name: 'Finalizar pedido' }).click();
+    if (deNovo) {
+      // A resposta do segundo envio não vem
+      s.atraso = 60000;
+      await botao.click();
+    }
     const aberta = await confirmacaoDe(p);
-    check(aberta === '#/confirmation #1001' && s.pedidos.length === 1, 'a resposta que chega com o pagamento reaberto leva à confirmação', `${aberta}, ${s.pedidos.length} pedido(s)`);
+    check(aberta === '#/confirmation #1001' && s.pedidos.length === 1, `a resposta que chega com o pagamento reaberto${deNovo ? ' e confirmado de novo' : ''} leva à confirmação`, `${aberta}, ${s.pedidos.length} pedido(s)`);
     await c.close();
   }
 

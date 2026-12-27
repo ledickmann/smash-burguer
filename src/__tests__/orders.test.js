@@ -112,6 +112,20 @@ describe('placeOrder', () => {
     expect(cart.items).toHaveLength(2);
   });
 
+  it('o mesmo carrinho regravado durante o envio, com os campos em outra ordem, é esvaziado', async () => {
+    const store = abrir();
+    const cart = useCartStore();
+    cart.addItem(BURGER);
+    createOrder.mockImplementation(async () => {
+      cart.items = cart.items.map((item) => Object.fromEntries(Object.entries(item).reverse()));
+      return { result: 'created', order: pedido(1050) };
+    });
+
+    await store.placeOrder(envio());
+
+    expect(cart.items).toEqual([]);
+  });
+
   it.each(['total_changed', 'unavailable', 'invalid', 'limit', 'busy', 'offline'])(
     '%s: o carrinho e o envio pendente continuam',
     async (result) => {

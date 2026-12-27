@@ -267,6 +267,27 @@ describe('PaymentView (o pedido existe, e a tela precisa dizer isso)', () => {
     expect(router.currentRoute.value.path).toBe('/confirmation');
     expect(createOrder).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ['abre', {}, '/confirmation', []],
+    ['não abre', { '/confirmation': semArquivo }, '/payment', [['Seu pedido foi recebido, mas a confirmação não abriu agora.', 'info']]],
+  ])('confirmado de novo, vale a primeira resposta, e não a falha da segunda (a confirmação %s)', async (_, telas, path, mensagens) => {
+    const respostas = [];
+    createOrder.mockImplementation(() => new Promise((resolve) => respostas.push(resolve)));
+    const { wrapper, router } = await mountPayment([burger()], { telas });
+    useOrdersStore().placeOrder({ items: [burger()], total: 58.98, paymentMethod: 'pix', customerName: '' });
+    await confirm(wrapper);
+    expect(enviado(1).requestId).toBe(enviado(0).requestId);
+
+    respostas[0](await aceitar(enviado()));
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe(path);
+    respostas[1]({ result: 'offline' });
+    await flushPromises();
+
+    expect(avisos()).toEqual(mensagens);
+    expect(router.currentRoute.value.path).toBe(path);
+  });
 });
 
 // Cada retorno do place_order, com o texto combinado no plano

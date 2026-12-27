@@ -12,6 +12,7 @@ const newRequestId = () =>
 // Sem preço: a confirmação de um total novo é o mesmo envio
 const signatureOf = ({ items, paymentMethod, customerName }) =>
   shortHash(JSON.stringify([items.map(toChoice), paymentMethod, customerName]));
+const choicesOf = (items) => JSON.stringify(items.map(toChoice));
 
 export const useOrdersStore = defineStore('orders', {
   state: () => ({
@@ -34,7 +35,7 @@ export const useOrdersStore = defineStore('orders', {
 
       const { requestId } = this.pending;
       const cart = useCartStore();
-      const sentCart = JSON.stringify(cart.items);
+      const sentCart = choicesOf(cart.items);
       const response = await createOrder({
         requestId,
         items,
@@ -50,7 +51,7 @@ export const useOrdersStore = defineStore('orders', {
         // Quem saiu da tela pode ter feito outro envio: sem o id dele, repeti-lo criaria um segundo pedido
         if (this.pending?.requestId === requestId) {
           this.pending = null;
-          if (JSON.stringify(cart.items) === sentCart) cart.clearCart();
+          if (choicesOf(cart.items) === sentCart) cart.clearCart();
         }
       }
       return response;

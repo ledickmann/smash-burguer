@@ -127,7 +127,10 @@ const revealFocus = async () => {
   document.activeElement?.scrollIntoView?.({ block: "nearest" });
 };
 
+let confirmed = false;
 const openConfirmation = async () => {
+  if (confirmed) return;
+  confirmed = true;
   // O carrinho já esvaziou: até a confirmação abrir, a tela segue com o pedido e o botão ocupado
   quote.value = ordersStore.lastOrder;
   submitting.value = true;
@@ -143,11 +146,11 @@ const openConfirmation = async () => {
   }
 };
 
-// A resposta de um envio feito antes de a pessoa sair e voltar
+// A resposta pode ser de um envio feito antes de a pessoa sair e voltar, e chegar antes da do envio desta tela
 watch(
   () => ordersStore.lastOrderId,
   () => {
-    if (!submitting.value && !cartStore.items.length) openConfirmation();
+    if (!cartStore.items.length) openConfirmation();
   },
 );
 
@@ -180,7 +183,7 @@ const submit = async () => {
     paymentMethod: paymentMethod.value,
     customerName: customerName.value,
   });
-  if (left) return;
+  if (left || confirmed) return;
 
   if (response.result === "created") {
     await openConfirmation();
