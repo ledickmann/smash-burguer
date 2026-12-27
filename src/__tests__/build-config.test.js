@@ -29,12 +29,12 @@ describe('Content-Security-Policy do index.html', () => {
     }
   });
 
-  it('só aceita scripts da própria origem e só se conecta ao ViaCEP', () => {
+  it('só aceita scripts da própria origem e só se conecta ao ViaCEP e à BrasilAPI', () => {
     const policy = parsePolicy(meta.getAttribute('content'));
 
     expect(policy['default-src']).toEqual(["'self'"]);
     expect(policy['script-src']).toEqual(["'self'"]);
-    expect(policy['connect-src']).toEqual(["'self'", 'https://viacep.com.br']);
+    expect(policy['connect-src']).toEqual(["'self'", 'https://viacep.com.br', 'https://brasilapi.com.br']);
     expect(policy['object-src']).toEqual(["'none'"]);
     expect(policy['base-uri']).toEqual(["'self'"]);
     expect(policy['form-action']).toEqual(["'self'"]);

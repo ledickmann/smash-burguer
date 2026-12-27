@@ -87,10 +87,10 @@ describe('ProfileView', () => {
     expect(useUserStore().user.email).toBe(ACCOUNT.email);
   });
 
-  it('avisa no campo que o CEP é consultado no ViaCEP', async () => {
+  it('avisa no campo que o CEP é consultado no ViaCEP ou na BrasilAPI', async () => {
     const { wrapper } = await mountProfile();
 
-    expect(wrapper.find('#CEP-ajuda').text()).toContain('ViaCEP');
+    expect(wrapper.find('#CEP-ajuda').text()).toContain('ViaCEP ou na BrasilAPI');
     expect(wrapper.find('#CEP').attributes('aria-describedby')).toContain('CEP-ajuda');
   });
 

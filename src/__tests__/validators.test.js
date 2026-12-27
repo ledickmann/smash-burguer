@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { validateBirthDate, validateEmail } from '../utils/validators';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { validateBirthDate, validateCEP, validateEmail } from '../utils/validators';
 
 describe('validateEmail', () => {
   it.each(['maria@example.com', 'maria+loja@example.com', 'm.silva_1%x@sub.example.com.br', 'a@b.technology'])(
@@ -50,5 +50,103 @@ describe('validateBirthDate', () => {
 
   it('o segundo argumento que o formulário passa não muda o resultado', () => {
     expect(validateBirthDate('1990-05-10', { dateOfBirth: '1990-05-10' }).isValid).toBe(true);
+  });
+});
+
+// O ViaCEP vem primeiro; a BrasilAPI só entra quando ele falha, não responde ou devolve outra coisa
+describe('validateCEP', () => {
+  const VIACEP = { logradouro: 'Praça da Sé', bairro: 'Sé', localidade: 'São Paulo', uf: 'SP' };
+  const BRASILAPI = { street: 'Praça da Sé', neighborhood: 'Sé', city: 'São Paulo', state: 'SP', service: 'open-cep' };
+  const ADDRESS = { street: 'Praça da Sé', neighborhood: 'Sé', city: 'São Paulo', state: 'SP' };
+  const NOT_FOUND = 'CEP não encontrado.';
+  const UNAVAILABLE = 'Não foi possível consultar o CEP agora. Tente de novo.';
+
+  const answer = (data, status = 200) => () => Promise.resolve({ status, json: async () => data });
+  const fail = () => Promise.reject(new TypeError('Failed to fetch'));
+  // Só termina se a própria consulta for cancelada
+  const hang = (signal) =>
+    new Promise((_, reject) => {
+      signal?.addEventListener('abort', () => reject(new DOMException('Cancelada', 'AbortError')));
+    });
+
+  const stubServices = ({ viaCep, brasilApi }) => {
+    const fetchMock = vi.fn((url, { signal } = {}) =>
+      url.startsWith('https://viacep.com.br/') ? viaCep(signal) : brasilApi(signal)
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    return () => fetchMock.mock.calls.map(([url]) => new URL(url).host);
+  };
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('com o ViaCEP respondendo, não consulta a BrasilAPI', async () => {
+    const hosts = stubServices({ viaCep: answer(VIACEP), brasilApi: answer(BRASILAPI) });
+
+    expect(await validateCEP('01001-000')).toEqual({ isValid: true, message: '', address: ADDRESS });
+    expect(hosts()).toEqual(['viacep.com.br']);
+  });
+
+  it('CEP que o ViaCEP diz não existir não vai para a BrasilAPI, que aceita alguns inexistentes', async () => {
+    const hosts = stubServices({ viaCep: answer({ erro: 'true' }), brasilApi: answer(BRASILAPI) });
+
+    expect(await validateCEP('99999-999')).toMatchObject({ isValid: false, message: NOT_FOUND, address: null });
+    expect(hosts()).toEqual(['viacep.com.br']);
+  });
+
+  it.each([
+    ['fora do ar', fail],
+    ['com uma resposta que não é JSON', () => Promise.resolve({ status: 502, json: () => Promise.reject(new SyntaxError('<html>')) })],
+    ['com uma resposta sem a cidade', answer({ message: 'Too many requests' }, 429)],
+  ])('com o ViaCEP %s, usa o endereço da BrasilAPI', async (_, viaCep) => {
+    const hosts = stubServices({ viaCep, brasilApi: answer(BRASILAPI) });
+
+    expect(await validateCEP('01001-000')).toEqual({ isValid: true, message: '', address: ADDRESS });
+    expect(hosts()).toEqual(['viacep.com.br', 'brasilapi.com.br']);
+  });
+
+  it('com o ViaCEP sem resposta, passa à BrasilAPI em 4 s', async () => {
+    vi.useFakeTimers();
+    const hosts = stubServices({ viaCep: hang, brasilApi: answer(BRASILAPI) });
+
+    const pending = validateCEP('01001-000');
+    await vi.advanceTimersByTimeAsync(3900);
+    expect(hosts()).toEqual(['viacep.com.br']);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await pending).toMatchObject({ isValid: true, address: ADDRESS });
+  });
+
+  it('CEP único da cidade pela BrasilAPI: rua e bairro nulos ou vazios voltam vazios', async () => {
+    stubServices({
+      viaCep: fail,
+      brasilApi: answer({ street: null, neighborhood: '', city: 'Arcos', state: 'MG' }),
+    });
+
+    expect((await validateCEP('35588-000')).address).toEqual({
+      street: '',
+      neighborhood: '',
+      city: 'Arcos',
+      state: 'MG',
+    });
+  });
+
+  it('com o ViaCEP fora do ar, o 404 da BrasilAPI vale como CEP não encontrado', async () => {
+    stubServices({ viaCep: fail, brasilApi: answer({ name: 'CepPromiseError' }, 404) });
+
+    expect(await validateCEP('00000-001')).toMatchObject({ isValid: false, message: NOT_FOUND, address: null });
+  });
+
+  it('com os dois serviços fora do ar, pede para tentar de novo', async () => {
+    stubServices({ viaCep: fail, brasilApi: fail });
+
+    expect(await validateCEP('01001-000')).toMatchObject({ isValid: false, message: UNAVAILABLE, address: null });
   });
 });
