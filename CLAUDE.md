@@ -5,7 +5,7 @@ Converse com o usuário em português. Commits também em português, no formato
 ## Projeto
 
 - Vue 3.5, Vite 6, Pinia 3 com `pinia-plugin-persistedstate`, vue-router 4 com hash history e base `/smash-burguer/`, SCSS (Sass) e Vitest 4.
-- Publicado no GitHub Pages em `https://ldickmann.github.io/smash-burguer/`, o endereço que o job de deploy informa. O workflow `.github/workflows/deploy.yml` roda a cada push na `main`.
+- Publicado no GitHub Pages em `https://ledickmann.github.io/smash-burguer/`, o endereço que o job de deploy informa. O workflow `.github/workflows/deploy.yml` roda a cada push na `main`.
 - Repaginação "Brasa" (out/2026, PRs #21 e #22):
   - `SPEC.md` é a especificação;
   - `AUDIT.md` traz os achados, com IDs como `[FLX-09]`.
@@ -18,7 +18,7 @@ O projeto usa Yarn 3.8.7, fixado com o hash sha512 em `packageManager` no `packa
 export COREPACK_NPM_REGISTRY=https://registry.npmjs.org
 corepack yarn@3.8.7 install --immutable
 corepack yarn@3.8.7 build
-npx vitest run                             # 876 testes
+npx vitest run                             # 877 testes
 npx eslint .                               # deve dar 0 erros
 corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/smash-burguer/ (em background)
 ```
@@ -81,7 +81,7 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
 - **Proibidos:** `!important`, `outline: none`, `transition: all`, hex ou rgba fora dos tokens, e `toFixed`. Preço sempre via `formatPrice`. As buscas da §13.2 do SPEC devem continuar com 0 resultados.
 - **Componentes base:** ficam em `src/components/ui/` (`BaseButton`, `BaseDialog`, `QuantityStepper`, `CategoryTabs`, `AppToast`, `EmptyState`), com os primitivos do M3 copiados da Home (`M3Foto`, `M3BotaoDividido`, `M3FolhaIngredientes`, `M3ItemLista`, `M3ItemSegmentado`) e o `M3RotuloStatus` (rótulo de status do perfil e do painel, etapa 9). O `BaseButton` desenha o M3 (filled, tonal, texto e perigo, o botão de ícone pela `variant`, o carregando e o desabilitado); a prop `pressed` e o `.btn--legado` saíram na etapa 10. O `AppToast` é o snackbar do M3, no pé, e absorve a reserva do foco das páginas; com um diálogo aberto, a store dos avisos segura o tempo e os avisos novos (`segurar()` e `soltar()`, chamados pelo `BaseDialog`).
 - **Assinatura de autoria:** `src/components/AssinaturaEncaixe.vue`, no `MainLayout`, logo depois do `<M3Rodape>`, com `tom="escuro"`.
-  - É cópia exata de um bloco com sha256 `3a9f9cc494d415f3a30c34519336b53b1db8c16955b89d09ddd22043543749fd`: não edite nem formate o arquivo. Se o CSS do projeto vazar para a faixa, corrija a regra do projeto.
+  - É cópia exata de um bloco com sha256 `b5c90d483ffc2f16197a34dc0be1c4cad99dcf8fa336345a0b83bd7f4664cb37`: não edite nem formate o arquivo. Se o CSS do projeto vazar para a faixa, corrija a regra do projeto.
   - Fica fora das convenções acima (`<style>` global, cores em hex, `!important`, animação própria e link de 40 px de altura). A §1.1 e a §13.2 do SPEC e o `axe-scan.mjs` já a excluem.
 - **Textos:** em português. A marca se escreve sempre "Smash Burger".
 - **Chaves de localStorage:** `smash-burger:cart:v1`, `smash-burger:session`, `smash-burger:account`, `smash-burger:admin-session` (sessão do painel), `smash-burger:catalog` (cardápio editado no painel) e `smash-burger:admin-orders` (pedidos do painel). O cadastro do admin criado à mão continua em `admin`. Todo estado persistido é conferido ao carregar (`afterHydrate`, com as funções de `src/utils/storedState.js`): o que vem do localStorage é editável no navegador.

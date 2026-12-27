@@ -868,6 +868,7 @@ Resolve [HIE-02].
   - durante a consulta, o campo mostra a ajuda "Buscando endereço…" com spinner;
   - a mensagem de erro distingue "CEP não encontrado." de "Não foi possível consultar o CEP agora. Tente de novo.";
   - trocar o CEP descarta na hora o endereço do anterior, e o envio espera a consulta em andamento;
+  - (dez/2026) sem resposta do ViaCEP em 8 s, a consulta é cancelada e vale a mensagem "Não foi possível consultar o CEP agora. Tente de novo.";
   - (nov/2026) CEP que vale para a cidade toda (o ViaCEP devolve rua e bairro vazios): a ajuda diz "Cidade/UF. Este CEP vale para a cidade toda: informe a rua.", e aparecem os campos "Rua e número" (obrigatório, com o erro conferido a cada digitação) e "Bairro".
 - **Máscaras e validações (nov/2026):** celular e CEP mascarados durante a digitação, sem guardar dígito a mais; data de nascimento real, de 1900 até hoje; e-mail aceita `+`.
 - **Conta já salva:** o app guarda uma conta só por navegador.
