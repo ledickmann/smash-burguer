@@ -111,6 +111,8 @@ const SCENARIOS = {
           await p.getByRole('button', { name: `Remover ${nome}` }).click();
           await p.waitForTimeout(250);
         }
+        // O último aviso termina a entrada em escala: no meio dela, os botões de 44 px medem 43,9
+        await p.waitForTimeout(500);
         await exigir(p, '.toast-region .toast + .toast + .toast', 'cart-tres-avisos');
       },
     },
@@ -236,6 +238,7 @@ const SCENARIOS = {
     {
       name: 'admin-status-desabilitado', hash: '#/admin/orders', storage: ADMIN_SESSAO, act: async (p) => {
         for (let i = 0; i < 3; i++) { await p.getByRole('button', { name: 'Atualizar status' }).first().click(); await p.waitForTimeout(150); }
+        await p.waitForTimeout(500);
         await exigir(p, '.orders-list button:disabled', 'admin-status-desabilitado');
       },
     },
