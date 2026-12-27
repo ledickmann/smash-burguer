@@ -34,12 +34,12 @@ describe('getSupabase', () => {
     expect(createClient.mock.calls[0].slice(0, 2)).toEqual([SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY]);
   });
 
-  it('guarda a sessão numa chave própria e não lê o # do endereço, que é do roteador', async () => {
+  it('guarda a sessão numa chave própria, não lê o # do endereço, que é do roteador, e só renova quando alguém pede', async () => {
     await (await carregar())();
 
     expect(createClient.mock.calls[0][2].auth).toEqual({
       persistSession: true,
-      autoRefreshToken: true,
+      autoRefreshToken: false,
       storageKey: 'smash-burger:visitor',
       detectSessionInUrl: false,
     });
@@ -53,6 +53,18 @@ describe('getSupabase', () => {
 
     await expect(getSupabase()).rejects.toThrow('sem rede');
     await expect(getSupabase()).resolves.toEqual({});
+  });
+
+  it('descartado, o cliente é encerrado, e a chamada seguinte cria outro', async () => {
+    const dispose = vi.fn();
+    createClient.mockReturnValueOnce({ auth: { dispose } });
+    const { getSupabase, discardSupabase } = await import('@/services/supabaseClient');
+    const antigo = await getSupabase();
+
+    discardSupabase();
+
+    expect(await getSupabase()).not.toBe(antigo);
+    expect(dispose).toHaveBeenCalledTimes(1);
   });
 
   it('cancela a chamada sem resposta em 10 s', async () => {

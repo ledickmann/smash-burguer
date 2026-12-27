@@ -1,8 +1,9 @@
 // Pedidos no servidor. Nenhuma função lança erro: o que deu errado vem em `result`, com os retornos do
 // place_order (docs/evolucao/PLAN.md, seção 3.3) mais `busy` (visitantes demais nesta rede) e `offline`.
-import { CALL_TIMEOUT, getSupabase, VISITOR_KEY } from '@/services/supabaseClient';
+import { CALL_TIMEOUT, discardSupabase, getSupabase, hasVisitor } from '@/services/supabaseClient';
 
 const FOREIGN_KEY_VIOLATION = '23503';
+const UNAUTHORIZED = 401;
 // Texto que o Postgres (classe 22) ou o PostgREST não conseguem ler, como um emoji cortado ao meio
 const INVALID_DATA = /^(22|PGRST102$)/;
 const ORDER_COLUMNS = 'id, customer_name, payment_method, items, total, status, created_at';
@@ -20,16 +21,36 @@ const guarded = async (work) => {
   try {
     return await work();
   } catch (error) {
-    return { result: error?.status === 429 ? 'busy' : 'offline' };
+    if (error?.status === 429) return { result: 'busy' };
+    discardSupabase();
+    return { result: 'offline' };
   }
 };
+
+const isNetworkFailure = (error) => error?.name === 'AuthRetryableFetchError';
 
 // `null` sem visitante ou com a renovação recusada, porque a limpeza o apagou. Falha de rede não é
 // recusa: criar outro visitante aqui faria a pessoa perder os pedidos
 const currentSession = async (supabase) => {
   const { data, error } = await supabase.auth.getSession();
-  if (error?.name === 'AuthRetryableFetchError') throw error;
+  if (isNetworkFailure(error)) throw error;
   return data.session;
+};
+
+// A biblioteca confere o vencimento pelo relógio do aparelho: atrasado, ele deixa passar a sessão vencida, e só o
+// servidor a recusa
+const renewSession = async (supabase) => {
+  const { error } = await supabase.auth.refreshSession();
+  if (isNetworkFailure(error)) throw error;
+  // Visitante apagado pela limpeza: pelo mesmo relógio, a biblioteca guardaria a sessão morta
+  if (error) await supabase.auth.signOut({ scope: 'local' });
+};
+
+const withValidSession = async (supabase, call) => {
+  const response = await call();
+  if (response?.status !== UNAUTHORIZED) return response;
+  await withTimeout(renewSession(supabase));
+  return call();
 };
 
 let pendingVisitor = null;
@@ -37,7 +58,8 @@ let pendingVisitor = null;
 // Dois cliques esperam a mesma promise, para não criar dois visitantes
 const ensureVisitor = (supabase) => {
   pendingVisitor ??= (async () => {
-    const session = await currentSession(supabase);
+    // Com prazo próprio, para a tentativa seguinte não esperar a renovação que a biblioteca ainda repete
+    const session = hasVisitor() && (await withTimeout(currentSession(supabase)));
     if (session) return session.user.id;
     const { data, error } = await supabase.auth.signInAnonymously();
     if (error) throw error;
@@ -90,7 +112,7 @@ export const createOrder = ({ requestId, items, paymentMethod, customerName, exp
       );
     };
 
-    let { data, error } = await send();
+    let { data, error } = await withValidSession(supabase, send);
     // A limpeza apagou o visitante, e o navegador ainda tinha a sessão dele
     if (error?.code === FOREIGN_KEY_VIOLATION) {
       await withTimeout(dropVisitor(supabase, visitorId));
@@ -103,13 +125,17 @@ export const createOrder = ({ requestId, items, paymentMethod, customerName, exp
 export const listOrders = () =>
   guarded(async () => {
     const empty = { result: 'ok', orders: [] };
-    if (!localStorage.getItem(VISITOR_KEY)) return empty;
+    if (!hasVisitor()) return empty;
 
     const supabase = await withTimeout(getSupabase());
-    if (!(await withTimeout(currentSession(supabase)))) return empty;
-
-    const { data, error } = await withTimeout(
-      supabase.from('orders').select(ORDER_COLUMNS).order('id', { ascending: false }),
+    const response = await withValidSession(
+      supabase,
+      async () =>
+        (await withTimeout(currentSession(supabase))) &&
+        withTimeout(supabase.from('orders').select(ORDER_COLUMNS).order('id', { ascending: false })),
     );
+    if (!response) return empty;
+
+    const { data, error } = response;
     return error ? { result: 'offline' } : { result: 'ok', orders: data.map(toOrder) };
   });

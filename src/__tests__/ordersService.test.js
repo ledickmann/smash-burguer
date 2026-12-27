@@ -205,10 +205,8 @@ describe('createOrder', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(await resultado).toEqual({ result: 'offline' });
 
-    // A biblioteca ainda insiste por uns 25 s, e um segundo toque recebe a falha guardada dela
-    await vi.advanceTimersByTimeAsync(40_000);
     const segundo = createOrder(envio);
-    await vi.advanceTimersByTimeAsync(40_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(await segundo).toEqual({ result: 'offline' });
     expect(chamadas(LOGIN)).toHaveLength(0);
     expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-antigo');
@@ -281,6 +279,126 @@ describe('createOrder', () => {
   });
 });
 
+// O servidor que só aceita a sessão renovada ou nova: a guardada já venceu para ele
+const vencida = (resposta) => (url, init) =>
+  tokenDe([url, init]) === 'Bearer acesso-antigo'
+    ? responde({ code: 'PGRST303', message: 'JWT expired' }, 401)()
+    : resposta(url, init);
+
+// A biblioteca compara o vencimento, que vem do servidor, com o relógio do aparelho
+describe('com o relógio do aparelho atrasado, a sessão vencida parece boa', () => {
+  beforeEach(() => {
+    guardar(sessao('antigo'));
+    servidor[LISTAR] = vencida(responde([linha]));
+    servidor[PEDIR] = vencida(responde({ result: 'created', order: linha }));
+    servidor[RENOVACAO] = responde(sessao('renovado'));
+  });
+  const recusada = responde({ code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }, 400);
+
+  it('a lista renova a sessão recusada e vem', async () => {
+    expect(await listOrders()).toEqual({ result: 'ok', orders: [pedido] });
+    expect(chamadas(LISTAR).map(tokenDe)).toEqual(['Bearer acesso-antigo', 'Bearer acesso-renovado']);
+  });
+
+  it('o pedido sai com o mesmo visitante e o mesmo request_id', async () => {
+    expect(await createOrder(envio)).toEqual({ result: 'created', order: pedido });
+    expect(chamadas(LOGIN)).toHaveLength(0);
+    expect(chamadas(PEDIR).map((c) => corpoDe(c).p_request_id)).toEqual([envio.requestId, envio.requestId]);
+    expect(tokenDe(chamadas(PEDIR)[1])).toBe('Bearer acesso-renovado');
+  });
+
+  it('se o visitante foi apagado, a lista fica vazia e o pedido sai com outro', async () => {
+    servidor[RENOVACAO] = recusada;
+    expect(await listOrders()).toEqual({ result: 'ok', orders: [] });
+    expect(localStorage.getItem(VISITOR_KEY)).toBeNull();
+
+    guardar(sessao('antigo'));
+    expect((await createOrder(envio)).result).toBe('created');
+    expect(tokenDe(chamadas(PEDIR).at(-1))).toBe('Bearer acesso-novo');
+  });
+
+  it('sem rede para renovar, é offline e o visitante continua o mesmo', async () => {
+    vi.useFakeTimers();
+    servidor[RENOVACAO] = semRede;
+    const resultado = createOrder(envio);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(await resultado).toEqual({ result: 'offline' });
+    expect(chamadas(LOGIN)).toHaveLength(0);
+    expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-antigo');
+  });
+
+  it('se o servidor recusa também a renovada, desiste em vez de insistir', async () => {
+    servidor[LISTAR] = responde({ code: 'PGRST301', message: 'JWT inválido' }, 401);
+
+    expect(await listOrders()).toEqual({ result: 'offline' });
+    expect(chamadas(LISTAR)).toHaveLength(2);
+  });
+});
+
+describe('quando o servidor volta', () => {
+  beforeEach(() => vi.useFakeTimers());
+
+  // Até uns 25 s, a biblioteca ainda insiste na renovação antiga; depois, repete a falha guardada
+  it.each([
+    ['listar', 'logo depois da falha', 0, () => listOrders(), 'ok'],
+    ['listar', 'depois de 25 s', 25_000, () => listOrders(), 'ok'],
+    ['pedir', 'logo depois da falha', 0, () => createOrder(envio), 'created'],
+    ['pedir', 'depois de 25 s', 25_000, () => createOrder(envio), 'created'],
+  ])('%s funciona no toque seguinte, %s', async (acao, quando, espera, tentar, esperado) => {
+    guardar(sessao('antigo', -60));
+    servidor[RENOVACAO] = semRede;
+    const caiu = tentar();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await caiu).result).toBe('offline');
+
+    await vi.advanceTimersByTimeAsync(espera);
+    servidor[RENOVACAO] = responde(sessao('antigo'));
+    const voltou = tentar();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await Promise.race([voltou, 'ainda esperando'])).toMatchObject({ result: esperado });
+  });
+
+  it('a sessão que venceu com a aba aberta e o servidor fora não custa um toque a mais', async () => {
+    guardar(sessao('antigo', 200));
+    expect((await listOrders()).result).toBe('ok');
+    servidor[RENOVACAO] = semRede;
+    await vi.advanceTimersByTimeAsync(230_000);
+    servidor[RENOVACAO] = responde(sessao('renovado'));
+
+    const primeiro = listOrders();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await Promise.race([primeiro, 'ainda esperando'])).toEqual({ result: 'ok', orders: [pedido] });
+  });
+});
+
+// Sem a conferência, nenhuma destas chega ao servidor, e a pessoa só pediria depois de limpar os dados do site
+describe('smash-burger:visitor editado à mão', () => {
+  const invalidas = [
+    ['um emoji no token', JSON.stringify({ ...sessao('antigo'), access_token: 'acesso🍔' })],
+    ['aspas curvas no token', JSON.stringify({ ...sessao('antigo'), access_token: '“acesso”' })],
+    ['a renovação vazia', JSON.stringify({ ...sessao('antigo', -60), refresh_token: '' })],
+    ['um texto que não é JSON', '{abc'],
+    ['um número', '5'],
+  ];
+
+  it.each(invalidas)('com %s, o pedido sai com um visitante novo', async (_, valor) => {
+    localStorage.setItem(VISITOR_KEY, valor);
+
+    expect((await createOrder(envio)).result).toBe('created');
+    expect(tokenDe(chamadas(PEDIR)[0])).toBe('Bearer acesso-novo');
+    expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-novo');
+  });
+
+  it.each(invalidas)('com %s, a lista fica vazia, sem chamar o servidor, e a chave sai', async (_, valor) => {
+    localStorage.setItem(VISITOR_KEY, valor);
+
+    expect(await listOrders()).toEqual({ result: 'ok', orders: [] });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(localStorage.getItem(VISITOR_KEY)).toBeNull();
+  });
+});
+
 describe('listOrders', () => {
   it('sem visitante no navegador, devolve lista vazia sem carregar a biblioteca nem chamar o servidor', async () => {
     const getSupabase = vi.fn();
@@ -334,8 +452,6 @@ describe('listOrders', () => {
     expect(await pausado).toEqual({ result: 'offline' });
 
     servidor[RENOVACAO] = responde(sessao('antigo'));
-    // Depois de uma falha, a biblioteca só volta a tentar em 60 s
-    await vi.advanceTimersByTimeAsync(60_000);
     const deVolta = listOrders();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(await deVolta).toEqual({ result: 'ok', orders: [pedido] });
@@ -349,9 +465,8 @@ describe('listOrders', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(await resultado).toEqual({ result: 'offline' });
 
-    await vi.advanceTimersByTimeAsync(20_000);
     const segunda = listOrders();
-    await vi.advanceTimersByTimeAsync(40_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(await segunda).toEqual({ result: 'offline' });
   });
 });

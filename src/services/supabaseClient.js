@@ -1,4 +1,5 @@
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '@/config/supabase';
+import { isVisitorSession } from '@/utils/storedState';
 
 export const VISITOR_KEY = 'smash-burger:visitor';
 export const CALL_TIMEOUT = 10_000;
@@ -31,7 +32,8 @@ export const getSupabase = () => {
       createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
         auth: {
           persistSession: true,
-          autoRefreshToken: true,
+          // Renovar em segundo plano, com o servidor fora, guardaria uma falha que o primeiro toque receberia depois
+          autoRefreshToken: false,
           storageKey: VISITOR_KEY,
           // O # do endereço é do roteador
           detectSessionInUrl: false,
@@ -44,4 +46,27 @@ export const getSupabase = () => {
       throw error;
     });
   return client;
+};
+
+// Depois de não conseguir renovar a sessão, a biblioteca repete a falha guardada por até 60 s, sem tentar. Um
+// cliente novo tenta na hora
+export const discardSupabase = () => {
+  client?.then((supabase) => supabase.auth.dispose(), () => {});
+  client = null;
+};
+
+const parse = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
+export const hasVisitor = () => {
+  const saved = localStorage.getItem(VISITOR_KEY);
+  if (!saved) return false;
+  if (isVisitorSession(parse(saved))) return true;
+  localStorage.removeItem(VISITOR_KEY);
+  return false;
 };

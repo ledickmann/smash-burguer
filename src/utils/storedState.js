@@ -42,6 +42,16 @@ export const isPendingOrder = (pending) =>
   isTextUpTo(pending.customerName, 40) &&
   isText(pending.signature);
 
+// O token vai num cabeçalho HTTP: um caractere que não cabe nele derruba a chamada antes de sair
+const HEADER_SAFE = /^[\x21-\x7e]+$/;
+
+// Sessão do visitante, escrita pela biblioteca do Supabase. O resto ela recupera ou o servidor recusa
+export const isVisitorSession = (session) =>
+  isPlainObject(session) &&
+  HEADER_SAFE.test(session.access_token) &&
+  isText(session.refresh_token) &&
+  session.refresh_token !== '';
+
 // Imagem de produto: o caminho-base das fotos do cardápio ou a imagem enviada pelo painel
 const IMAGE_PATH = /^\/images\/(foods|drinks|desserts)\/[a-z0-9-]+$/;
 const DATA_IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
