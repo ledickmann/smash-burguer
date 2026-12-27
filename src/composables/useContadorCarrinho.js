@@ -1,6 +1,6 @@
-// Contador do carrinho (cópia de src/direcoes/compartilhado/useContadorCarrinho.js, a mesma lógica
-// do CartBadge): quantidade, nome para o leitor de tela e texto do badge com teto de "99+". Sem os
-// dígitos e o sentido do odômetro, que sai no M3 (SPEC-material §7.8).
+// Contador do carrinho (cópia de src/direcoes/compartilhado/useContadorCarrinho.js): quantidade, nome
+// para o leitor de tela e texto do badge com teto de "99+". Sem os dígitos e o sentido do odômetro,
+// que saiu no M3 (SPEC-material §7.8).
 import { computed } from "vue";
 import { useCartStore } from "@/stores/cart";
 import { formatItemCount } from "@/utils/formatters";

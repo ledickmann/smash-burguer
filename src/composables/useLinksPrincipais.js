@@ -1,6 +1,5 @@
-// Links da navegação principal (cópia de src/direcoes/compartilhado/useLinksPrincipais.js). Vêm do
-// src/components/layout/TheNavbar.vue: o terceiro link depende da sessão. `inicio` é o destino de
-// "Início" e da marca.
+// Links da navegação principal (cópia de src/direcoes/compartilhado/useLinksPrincipais.js): o terceiro
+// link depende da sessão. `inicio` é o destino de "Início" e da marca.
 import { computed } from "vue";
 import { useUserStore } from "@/stores/userStore";
 

@@ -10,7 +10,7 @@ export function useProductModal() {
 
   const isOpen = ref(false);
   const product = ref(null);
-  // Contexto do card que abriu o modal (o flip do botão)
+  // Contexto do card que abriu o modal (o retorno "Adicionado" do botão)
   let origin = null;
 
   const openModal = (item, context = null) => {
@@ -28,7 +28,7 @@ export function useProductModal() {
     cartStore.addItem(cartItem);
     // 2. Fecha o diálogo; o BaseDialog devolve o foco ao botão "Adicionar" do card
     closeModal();
-    // 3. O botão faz o flip; 4. o odômetro do CartBadge gira sozinho
+    // 3. O botão mostra o retorno "Adicionado"; 4. o badge do carrinho atualiza sozinho
     origin?.markAdded?.();
     // 5. Anúncio para leitor de tela
     announce(

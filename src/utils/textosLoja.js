@@ -1,9 +1,9 @@
 // Textos, contatos e rótulos reais da loja: a fonte única deles na produção (SPEC-material §4.1,
 // "Lógica que vem junto"). Cópia de src/direcoes/compartilhado/dados.js, que segue no acervo, sem o
-// carrossel (SECAO) e sem as redes sociais (REDES, §5.10). A origem de cada texto está no bloco.
+// carrossel (SECAO) e sem as redes sociais (REDES, §5.10). Onde cada texto aparece está no bloco.
 // Módulo puro (sem Vue). Nenhum texto de loja novo além da microcopy da Home revisada (TEXTOS, §8.2).
 
-// src/layouts/MainLayout.vue (title e props do TheFooter). Endereço, telefone e e-mail também saem
+// Marca, no cabeçalho e no rodapé, e descrição do rodapé. Endereço, telefone e e-mail também saem
 // sozinhos, para mostrar o rótulo e o valor separados (sem juntar com "·")
 export const MARCA = "Smash Burger";
 export const DESCRICAO =
@@ -13,7 +13,7 @@ export const TELEFONE = "+55 47 5 6355 3265";
 export const EMAIL = "contato@smashburger.com.br";
 export const HORARIO = "Terça a sexta, das 13h à 01h";
 
-// src/views/HomeView.vue (props do BannerComponent) e src/components/BannerComponent.vue (imagem)
+// src/components/home/M3SecaoHero.vue
 export const HERO = {
   titulo: "Smash na chapa, entregue quente",
   texto: "Hambúrgueres artesanais prensados na hora. De terça a sexta, das 13h à 01h.",
@@ -24,22 +24,20 @@ export const HERO = {
   altura: 906,
 };
 
-// Recorte com transparência: WebP com alfa em 480 e 960, PNG 960 de reserva (BannerComponent.vue)
+// Recorte com transparência: WebP com alfa em 480 e 960, PNG 960 de reserva
 export const IMAGEM_HERO = { widths: [480, 960], fallbackWidth: 960, fallbackExt: "png" };
 
-// src/components/layout/TheFooter.vue (sem o título das redes sociais, que saem do rodapé)
+// Rótulos da lista de horário e contato (M3Rodape e a seção "onde" da Home)
 export const RODAPE = {
   endereco: "Endereço",
   horario: "Horário",
 };
 
-// Linha de direitos do TheFooter.vue ("© 2026 Smash Burger · Sabiá Operações — Desenvolvido por…"),
-// nas três partes do texto de hoje, sem os separadores: o M3Rodape mostra cada uma num item
+// Linha de direitos, em três partes e sem separadores: o M3Rodape mostra cada uma num item
 // (SPEC-material §10.2)
 export const DIREITOS = [`© 2026 ${MARCA}`, "Sabiá Operações", "Desenvolvido por Lucas Elias Dickmann"];
 
-// src/components/layout/TheFooterContactInfo.vue. Ícones por nome, registrados em
-// src/plugins/fontawesome.js
+// Ícones por nome, registrados em src/plugins/fontawesome.js
 export const NOVA_ABA = " (abre em nova aba)";
 export const CONTATOS = [
   {
@@ -67,7 +65,7 @@ export const CONTATOS = [
   },
 ];
 
-// src/views/MenuView.vue: a frase do cabeçalho do Cardápio (era o text do BannerComponent)
+// src/views/MenuView.vue: a frase do cabeçalho do Cardápio
 export const FRASE_CARDAPIO = "Escolha, personalize e peça.";
 
 // src/views/MenuView.vue (opções do CategoryTabs e h2 da região): rótulo de cada lista de
@@ -84,7 +82,7 @@ export const CATEGORIAS = [
 // - vazio: o título do EmptyState do src/views/MenuView.vue;
 // - ondeTitulo: o h2 da seção "onde". Na referência era "Onde e quando", que deixava de fora o WhatsApp
 //   e o e-mail; a lista é a "de horário e contato" do rodapé fora da Home (decisão g), e o endereço
-//   já ficava entre os contatos no rodapé da Brasa (TheFooterContactInfo.vue);
+//   já ficava entre os contatos no rodapé da Brasa;
 // - email: o rótulo dos formulários (LoginView, RegisterView e ProfileView);
 // - whatsapp: o CONTATOS[whatsapp].rotulo;
 // - monteTitulo: o h2 da seção dos adicionais (etapa 5a), o título "Adicionais" do modal, onde esses
