@@ -20,7 +20,7 @@ O projeto usa Yarn 3.8.7, fixado com o hash sha512 em `packageManager` no `packa
 export COREPACK_NPM_REGISTRY=https://registry.npmjs.org
 corepack yarn@3.8.7 install --immutable
 corepack yarn@3.8.7 build
-npx vitest run                             # 935 testes
+npx vitest run                             # 945 testes
 npx eslint .                               # deve dar 0 erros
 corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/smash-burguer/ (em background)
 ```
@@ -52,6 +52,7 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
   - `typescript` é peer do `@typescript-eslint/utils`, exigido pelo `@vitest/eslint-plugin`; sem ele, o `eslint .` quebra.
   - `vue-eslint-parser` é peer do `eslint-plugin-vue` 10.
   - `globals` fornece o `globals.browser` do `eslint.config.js`, que o `eslint-plugin-vue` deixou de declarar na v10.
+- **No Windows:** o Node 26 não traz o Corepack, e um install comum trocaria os pacotes de Linux do `.yarn/cache` pelos do Windows. Instale com `YARN_ENABLE_GLOBAL_CACHE=true npx corepack yarn install --immutable`. Para mudar uma dependência, faça o install num contêiner `node:22`, sobre um clone, e traga de lá o `package.json`, o `yarn.lock` e o `.yarn/cache`.
 - **Vitest:** `vitest` e `@vitest/coverage-v8` andam sempre na mesma versão.
 - **`.yarnrc.yml`:** um `packageExtensions` declara o peer `vue` que falta no `vite-plugin-vue-devtools`.
 - **Um Vite só:** o Vitest aceita os Vites 6, 7 e 8, e o `yarn.lock` aponta essa faixa para o Vite do `package.json`. Assim os testes rodam no mesmo Vite que gera o site, e não há um segundo com alertas próprios. O `repo-config.test.js` reprova se aparecer outro.
@@ -81,6 +82,7 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
 - **Chaves:** o repositório é público. No código entram só o endereço e a `sb_publishable_`; o `repo-config.test.js` reprova chave secreta e token.
 - **Migrações:** em `supabase/migrations/`, aplicadas pelo conector com o mesmo conteúdo do arquivo, depois de os testes passarem no Postgres local (TESTING.md, "Testes do banco"). Não edite uma migração já aplicada: crie outra.
 - **Testes do banco:** `supabase/tests/*.sql`, sempre dentro de `begin … rollback`. O `restart` da numeração no começo de cada um fica: sem ele, cada rodada gastaria números de pedidos de verdade.
+- **Metadados do visitante:** um gatilho em `auth.users` esvazia o `raw_user_meta_data` dos anônimos, para ninguém encher o banco sem fazer pedido. Não guarde nada ali.
 - **Visitantes:** cada rede cria cerca de 30 por hora. O `prova-visitantes.mjs` reaproveita os dele.
 
 ## Convenções do código (SPEC)
