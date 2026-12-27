@@ -20,7 +20,7 @@ O projeto usa Yarn 3.8.7, fixado com o hash sha512 em `packageManager` no `packa
 export COREPACK_NPM_REGISTRY=https://registry.npmjs.org
 corepack yarn@3.8.7 install --immutable
 corepack yarn@3.8.7 build
-npx vitest run                             # 897 testes
+npx vitest run                             # 898 testes
 npx eslint .                               # deve dar 0 erros
 corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/smash-burguer/ (em background)
 ```
@@ -54,20 +54,26 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
   - `globals` fornece o `globals.browser` do `eslint.config.js`, que o `eslint-plugin-vue` deixou de declarar na v10.
 - **Vitest:** `vitest` e `@vitest/coverage-v8` andam sempre na mesma versão.
 - **`.yarnrc.yml`:** um `packageExtensions` declara o peer `vue` que falta no `vite-plugin-vue-devtools`.
+- **Um Vite só:** o Vitest aceita os Vites 6, 7 e 8, e o `yarn.lock` aponta essa faixa para o Vite do `package.json`. Assim os testes rodam no mesmo Vite que gera o site, e não há um segundo com alertas próprios. O `repo-config.test.js` reprova se aparecer outro.
+  - Para subir o Vite, mude a versão no `package.json`, rode o install e depois `corepack yarn@3.8.7 dedupe vite`.
+  - Não use `up -R vite`: ele traz o Vite mais novo só para os testes. Se acontecer, `corepack yarn@3.8.7 set resolution "vite@npm:^6.0.0 || ^7.0.0 || ^8.0.0" npm:<versão do projeto>` desfaz.
 - **`resolutions`:** só pisos dentro da faixa que os pacotes pedem (o `rollup`). Forçar um major **mais antigo**, como o `tar` 6 que existia, bloqueia as correções de segurança.
-  - **Exceção (dez/2026):** o major corrigido, escopado no pai, para código que o projeto não executa:
-    - `node-gyp/tar` ^8: o `node-gyp` só entra no lock pelos scripts do `fsevents`, do `@parcel/watcher` e do `node-addon-api`, e nenhum deles compila no install. Se ele rodar um dia, o download de headers dele quebra, porque o `extract()` do `tar` 8 virou Promise;
-    - `js-beautify/glob` e `cacache/glob` ^14 e `editorconfig/minimatch` ^11: código da CLI do `js-beautify` e do `cacache` (que só o `node-gyp` usa).
+  - **Exceção (dez/2026):** o major corrigido, escopado no pai, para código que o projeto não executa: `js-beautify/glob` ^14 e `editorconfig/minimatch` ^11, os dois da CLI do `js-beautify`.
   - Cada exceção sai quando o pai aceitar o major; ao tirar uma, rode `corepack yarn@3.8.7 up -R <pai>`:
-    - `node-gyp/tar`: quando `npm view node-gyp@latest dependencies.tar` pedir o `tar` 8;
     - `js-beautify/glob`: quando `npm view js-beautify@latest dependencies.glob` pedir o `glob` 14 ou mais;
-    - `editorconfig/minimatch`: quando o `js-beautify` aceitar o `editorconfig` 4, que já pede o `minimatch` 11 (`npm view js-beautify@latest dependencies.editorconfig`); o `editorconfig` 3 não vai receber a correção;
-    - `cacache/glob`: o `cacache` só vem do `node-gyp` 12, pelo `make-fetch-happen`, e o `node-gyp` 13 não usa nenhum dos dois. Essa exceção sai com `corepack yarn@3.8.7 up -R node-gyp`: o `node-gyp` entra no lock pela faixa `latest`.
-- **Advisories (dez/2026):** o `lockfile-audit.py` e o `npm audit` não acham nada.
+    - `editorconfig/minimatch`: quando o `js-beautify` aceitar o `editorconfig` 4, que já pede o `minimatch` 11 (`npm view js-beautify@latest dependencies.editorconfig`); o `editorconfig` 3 não vai receber a correção.
+- **Advisories (27/12/2026):** o `lockfile-audit.py` e o `npm audit` não acham nada.
 - **Alertas do Dependabot:**
-  - para conferir, rode `corepack yarn@3.8.7 npm audit --all --recursive` e também `python3 -I .claude/lockfile-audit.py`, porque o primeiro deixa passar versões fixadas por transitivas;
-  - no script, a marca "versão não identificada" indica um advisory que ele não ligou a nenhuma versão do lockfile (a faixa não casou ou está num formato que ele não entende, como `^`, `~` ou hífen): confira à mão;
-  - para corrigir uma transitiva, use `corepack yarn@3.8.7 up -R <pacote>`.
+  - **O que ele não consegue:** ele corrige uma transitiva só quando a versão nova cabe na faixa de todos os pais.
+    - Se um pai recusa, a execução falha com `security_update_not_possible`. Ele lê a faixa original do pai e ignora as `resolutions`.
+    - Se há duas cópias do pacote, ele pode subir a errada, como o Vite na #62.
+  - **PRs de segurança dele:** vão sempre para a `main`, e o merge publica. Não mergeie sem conferir se o alerta fecha.
+  - **Quando o alerta fecha:** só depois que a correção chega à `main`. A PR de segurança aberta costuma fechar junto.
+  - **Conferir:** rode `corepack yarn@3.8.7 npm audit --all --recursive` e também `python3 -I .claude/lockfile-audit.py`, porque o primeiro deixa passar versões fixadas por transitivas. No script, a marca "versão não identificada" indica um advisory que ele não ligou a nenhuma versão do lockfile (a faixa não casou ou está num formato que ele não entende, como `^`, `~` ou hífen): confira à mão.
+  - **Corrigir uma transitiva**, numa branch a partir da `develop`:
+    1. se a versão corrigida já está no lockfile, `corepack yarn@3.8.7 dedupe <pacote>`; senão, `corepack yarn@3.8.7 up -R <pacote>` (menos o Vite, acima);
+    2. se o pai não aceita a versão corrigida, suba o pai, como o `jsdom` 26 → 31 por causa do `parse5`;
+    3. não traga versão publicada há menos de 7 dias (`npm view <pacote> time --json`), salvo se a correção só existir nela: troque com `corepack yarn@3.8.7 set resolution "<pacote>@npm:<faixa>" npm:<versão>`.
 
 ## Convenções do código (SPEC)
 
