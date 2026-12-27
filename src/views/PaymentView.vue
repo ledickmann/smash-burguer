@@ -51,6 +51,7 @@
             @click="submit"
           >
             <template v-if="submitting">Enviando pedido…</template>
+            <template v-else-if="received">Ver pedido</template>
             <template v-else>
               Confirmar pedido · <span class="tabular">{{ formatPrice(total) }}</span>
             </template>
@@ -63,7 +64,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useCartStore } from "@/stores/cart";
 import { useOrdersStore } from "@/stores/orders";
@@ -101,6 +102,7 @@ const toastStore = useToastStore();
 const paymentMethod = ref(ordersStore.pending?.paymentMethod ?? "");
 const customerName = ref(ordersStore.pending?.customerName ?? "");
 const submitting = ref(false);
+const received = ref(false);
 
 // Itens e total do servidor, quando os dele são outros. Ficam fora do carrinho, que voltaria aos do site
 const quote = ref(null);
@@ -125,7 +127,35 @@ const revealFocus = async () => {
   document.activeElement?.scrollIntoView?.({ block: "nearest" });
 };
 
+const openConfirmation = async () => {
+  // O carrinho já esvaziou: até a confirmação abrir, a tela segue com o pedido e o botão ocupado
+  quote.value = ordersStore.lastOrder;
+  submitting.value = true;
+  try {
+    await router.push("/confirmation");
+  } catch {
+    // Sem rede, ou com o site republicado, o arquivo da tela não vem: só recarregar a página o traz
+    window.history.replaceState(window.history.state, "", router.resolve("/confirmation").href);
+    received.value = true;
+    submitting.value = false;
+    notify("Seu pedido foi recebido, mas a confirmação não abriu agora.", "info");
+    await revealFocus();
+  }
+};
+
+// A resposta de um envio feito antes de a pessoa sair e voltar
+watch(
+  () => ordersStore.lastOrderId,
+  () => {
+    if (!submitting.value && !cartStore.items.length) openConfirmation();
+  },
+);
+
 const submit = async () => {
+  if (received.value) {
+    window.location.reload();
+    return;
+  }
   if (!canSubmit.value || submitting.value) return;
   toastStore.dismiss(noticeId);
 
@@ -153,16 +183,14 @@ const submit = async () => {
   if (left) return;
 
   if (response.result === "created") {
-    // O carrinho já esvaziou: até a confirmação abrir, a tela segue com o pedido e o botão ocupado
-    quote.value = response.order;
-    router.push("/confirmation");
+    await openConfirmation();
     return;
   }
 
   submitting.value = false;
   if (response.result === "unavailable" || response.result === "invalid") {
     // Depois da troca de rota, que tira os avisos sem prazo
-    await router.push("/cart");
+    await router.push("/cart").catch(() => {});
     notify(response.names ? unavailableMessage(response.names) : MESSAGES.invalid);
     return;
   }

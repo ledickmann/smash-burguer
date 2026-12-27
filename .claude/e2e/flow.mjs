@@ -298,6 +298,48 @@ for (const w of widths) {
   check(yMenu > 0 && yCart === 0, 'de #/menu rolado até o fim para #/cart abre com scrollY === 0', `menu=${yMenu} cart=${yCart}`);
   await ctx2.close();
 
+  console.log('O pedido existe, e a tela ainda não mostrou');
+  // As duas começam com um lanche no carrinho, posto pela Home
+  const noPagamento = async () => {
+    const c = await browser.newContext({ viewport: { width: w, height: 844 } });
+    const s = await simularSupabase(c);
+    const p = await c.newPage();
+    await p.goto(BASE + '#/');
+    await p.getByRole('button', { name: 'Adicionar X-Salada', exact: true }).click();
+    await p.locator('dialog[open] .dialog__footer button').click();
+    await p.locator('a.m3-fab').click();
+    await p.getByRole('link', { name: 'Finalizar pedido' }).click();
+    await p.locator('label.payment-option', { hasText: 'PIX' }).click();
+    return { c, s, p, botao: p.locator('.order-summary__cta button') };
+  };
+  const confirmacaoDe = async (p) => {
+    await p.locator('dl.confirmation-page__dados').waitFor({ timeout: 5000 }).catch(() => {});
+    return p.evaluate(() => `${location.hash} ${document.querySelector('dl.confirmation-page__dados dd')?.textContent.trim()}`);
+  };
+  {
+    // Como no site republicado com a aba aberta: o arquivo com o nome antigo não existe mais
+    const { c, s, p, botao } = await noPagamento();
+    await p.route('**/ConfirmationView-*.js', (r) => r.fulfill({ status: 404, body: '' }));
+    await botao.click();
+    await p.locator('.toast', { hasText: 'Seu pedido foi recebido' }).waitFor({ timeout: 5000 }).catch(() => {});
+    const texto = norm(await botao.textContent());
+    await p.unroute('**/ConfirmationView-*.js');
+    await botao.click();
+    const aberta = await confirmacaoDe(p);
+    check(texto === 'Ver pedido' && aberta === '#/confirmation #1001' && s.pedidos.length === 1, 'se a confirmação não abre, o aviso diz que o pedido foi recebido, e "Ver pedido" a abre sem criar outro', `${texto} → ${aberta}, ${s.pedidos.length} pedido(s)`);
+    await c.close();
+  }
+  {
+    const { c, s, p, botao } = await noPagamento();
+    s.atraso = 2500;
+    await botao.click();
+    await p.locator('a.m3-fab').click();
+    await p.getByRole('link', { name: 'Finalizar pedido' }).click();
+    const aberta = await confirmacaoDe(p);
+    check(aberta === '#/confirmation #1001' && s.pedidos.length === 1, 'a resposta que chega com o pagamento reaberto leva à confirmação', `${aberta}, ${s.pedidos.length} pedido(s)`);
+    await c.close();
+  }
+
   check(errors.length === 0, 'nenhum erro de página nem de CSP no console', errors.join(' | '));
   await ctx.close();
 }

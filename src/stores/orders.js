@@ -1,5 +1,4 @@
 // Pedidos do visitante no servidor. No navegador ficam só o número do último pedido e o envio sem resposta
-// (docs/evolucao/PLAN.md, seção 3.3).
 import { defineStore } from 'pinia';
 import { createOrder, listOrders, toChoice } from '@/services/ordersService';
 import { useCartStore } from '@/stores/cart';
@@ -33,10 +32,11 @@ export const useOrdersStore = defineStore('orders', {
         this.pending = { requestId: newRequestId(), paymentMethod, customerName: name, signature };
       }
 
+      const { requestId } = this.pending;
       const cart = useCartStore();
       const sentCart = JSON.stringify(cart.items);
       const response = await createOrder({
-        requestId: this.pending.requestId,
+        requestId,
         items,
         paymentMethod,
         customerName: name,
@@ -45,10 +45,13 @@ export const useOrdersStore = defineStore('orders', {
 
       if (response.result === 'created') {
         this.orders = [response.order, ...this.orders.filter((order) => order.id !== response.order.id)];
-        this.lastOrderId = response.order.id;
-        this.pending = null;
-        // Quem saiu da tela durante o envio pode já estar montando outro pedido
-        if (JSON.stringify(cart.items) === sentCart) cart.clearCart();
+        // Sem envio pendente, outro mais novo já foi respondido: o último pedido é o dele
+        if (this.pending) this.lastOrderId = response.order.id;
+        // Quem saiu da tela pode ter feito outro envio: sem o id dele, repeti-lo criaria um segundo pedido
+        if (this.pending?.requestId === requestId) {
+          this.pending = null;
+          if (JSON.stringify(cart.items) === sentCart) cart.clearCart();
+        }
       }
       return response;
     },

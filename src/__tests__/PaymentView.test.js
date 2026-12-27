@@ -37,7 +37,7 @@ const burger = () => {
   };
 };
 
-const mountPayment = async (items, { method = 'pix', attachTo } = {}) => {
+const mountPayment = async (items, { method = 'pix', attachTo, telas = {} } = {}) => {
   const cart = useCartStore();
   items.forEach((item) => cart.addItem(item));
 
@@ -45,7 +45,7 @@ const mountPayment = async (items, { method = 'pix', attachTo } = {}) => {
     history: createMemoryHistory(),
     routes: ['/', '/cart', '/payment', '/confirmation'].map((path) => ({
       path,
-      component: Blank,
+      component: telas[path] ?? Blank,
     })),
   });
   await router.push('/payment');
@@ -201,7 +201,75 @@ describe('PaymentView', () => {
   });
 });
 
-// Cada retorno da seção 3.3 do docs/evolucao/PLAN.md, com o texto de lá
+describe('PaymentView (o pedido existe, e a tela precisa dizer isso)', () => {
+  // Rede caída, ou site republicado com a aba aberta: o arquivo da tela não vem
+  const semArquivo = () => Promise.reject(new Error('Failed to fetch dynamically imported module'));
+
+  beforeEach(() => {
+    localStorage.clear();
+    pinia = createPinia();
+    setActivePinia(pinia);
+    createOrder.mockImplementation(aceitar);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    createOrder.mockReset();
+    history.replaceState(null, '', '/');
+  });
+
+  it('se a confirmação não abre, avisa que o pedido foi recebido e troca o botão por "Ver pedido"', async () => {
+    const { wrapper } = await mountPayment([burger()], { telas: { '/confirmation': semArquivo } });
+
+    await confirm(wrapper);
+
+    expect(avisos()).toEqual([['Seu pedido foi recebido, mas a confirmação não abriu agora.', 'info']]);
+    expect(norm(ctaOf(wrapper).text())).toBe('Ver pedido');
+    expect(ctaOf(wrapper).classes()).not.toContain('is-loading');
+    // Recarregar por conta própria também abre a confirmação, e não o carrinho vazio
+    expect(location.pathname).toBe('/confirmation');
+  });
+
+  it('"Ver pedido" recarrega a página, sem mandar outro pedido', async () => {
+    const { wrapper } = await mountPayment([burger()], { telas: { '/confirmation': semArquivo } });
+    await confirm(wrapper);
+    const reload = vi.fn();
+    vi.stubGlobal('location', { reload });
+
+    await confirm(wrapper);
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(createOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it('se o carrinho não abre, a resposta do servidor aparece no próprio pagamento', async () => {
+    createOrder.mockResolvedValue({ result: 'unavailable', names: ['Cheese Bacon'] });
+    const { wrapper } = await mountPayment([burger()], { telas: { '/cart': semArquivo } });
+
+    await confirm(wrapper);
+
+    expect(avisos()).toEqual([['“Cheese Bacon” saiu do cardápio. Remova o item do carrinho para continuar.', 'error']]);
+  });
+
+  it('a resposta que chega com o pagamento reaberto leva à confirmação, e não a um total zerado', async () => {
+    let responder;
+    createOrder.mockReturnValue(new Promise((resolve) => (responder = resolve)));
+    const { wrapper, router } = await mountPayment([burger()]);
+    // O envio é da tela que a pessoa fechou
+    useOrdersStore().placeOrder({ items: [burger()], total: 58.98, paymentMethod: 'pix', customerName: '' });
+
+    responder(await aceitar(enviado()));
+    await flushPromises();
+
+    expect(norm(ctaOf(wrapper).text())).not.toContain('R$ 0,00');
+    expect(router.currentRoute.value.path).toBe('/confirmation');
+    expect(createOrder).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Cada retorno do place_order, com o texto combinado no plano
 describe('PaymentView (respostas do servidor)', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -246,7 +314,8 @@ describe('PaymentView (respostas do servidor)', () => {
     expect(avisos()).toEqual([['O total mudou para R$ 64,98. Confira e confirme de novo.', 'info']]);
     await confirm(wrapper);
 
-    expect(createOrder.mock.calls.map(([{ expectedTotal }]) => expectedTotal.toFixed(2))).toEqual(['58.98', '62.98', '64.98']);
+    [58.98, 62.98, 64.98].forEach((total, i) => expect(createOrder.mock.calls[i][0].expectedTotal).toBeCloseTo(total, 2));
+    expect(createOrder).toHaveBeenCalledTimes(3);
     expect(new Set(createOrder.mock.calls.map(([{ requestId }]) => requestId)).size).toBe(1);
     expect(conferencia).toHaveBeenCalledTimes(1);
     expect(router.currentRoute.value.path).toBe('/confirmation');

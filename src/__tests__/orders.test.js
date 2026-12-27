@@ -128,6 +128,56 @@ describe('placeOrder', () => {
   );
 });
 
+describe('dois envios ao mesmo tempo, com a rede lenta', () => {
+  let respostas;
+  beforeEach(() => {
+    respostas = [];
+    createOrder.mockImplementation(() => new Promise((resolve) => respostas.push(resolve)));
+  });
+  const criado = (id) => ({ result: 'created', order: pedido(id) });
+  const MAIOR = envio({ items: [{ ...BURGER, quantity: 3 }] });
+
+  it('a resposta do primeiro não apaga o envio pendente do segundo, que repetido usa o mesmo id', async () => {
+    const store = abrir();
+    const primeiro = store.placeOrder(envio());
+    store.placeOrder(MAIOR);
+
+    respostas[0](criado(1050));
+    await primeiro;
+    expect(store.lastOrderId).toBe(1050);
+    abrir().placeOrder(MAIOR);
+
+    expect(idsEnviados()[2]).toBe(idsEnviados()[1]);
+    expect(idsEnviados()[1]).not.toBe(idsEnviados()[0]);
+  });
+
+  it('o primeiro, respondido por último, entra na lista sem tomar o lugar do último pedido', async () => {
+    const store = abrir();
+    const primeiro = store.placeOrder(envio());
+    const segundo = store.placeOrder(MAIOR);
+
+    respostas[1](criado(1051));
+    await segundo;
+    respostas[0](criado(1050));
+    await primeiro;
+
+    expect(store.lastOrderId).toBe(1051);
+    expect(store.orders.map(({ id }) => id).sort()).toEqual([1050, 1051]);
+  });
+
+  it('o primeiro não esvazia o carrinho que a pessoa confirmou de novo com outra forma', async () => {
+    const store = abrir();
+    useCartStore().addItem(BURGER);
+    const primeiro = store.placeOrder(envio());
+    store.placeOrder(envio({ paymentMethod: 'cash' }));
+
+    respostas[0](criado(1050));
+    await primeiro;
+
+    expect(useCartStore().items).toHaveLength(1);
+  });
+});
+
 describe('envio pendente', () => {
   it('fica salvo antes da resposta, com a forma, o nome e a assinatura, sem itens nem preço', async () => {
     createOrder.mockReturnValue(new Promise(() => {}));
