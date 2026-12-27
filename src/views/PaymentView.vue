@@ -24,6 +24,7 @@
 
           <FormGroup
             id="customerName"
+            class="payment-page__nome"
             v-model="customerName"
             label="Como podemos chamar você?"
             helper="Opcional, até 40 caracteres."

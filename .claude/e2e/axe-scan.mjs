@@ -1,9 +1,11 @@
 /* global process */
 // Varredura §13.3: axe (WCAG 2.x A/AA), rolagem horizontal, alvos de toque, fontes, peso do h1 e violações da CSP.
 // uso: node axe-scan.mjs <grupo: loja|admin|todos> [viewports] [reduce]
+// SCAN_PARTE=2/3 roda só a segunda de três partes das telas, para dividir a varredura em processos.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { pedido, simularSupabase, visitante } from './supabase-simulado.mjs';
 const require = createRequire(import.meta.url);
 const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
@@ -12,44 +14,27 @@ const GROUP = process.argv[2] || 'loja';
 const VPS = (process.argv[3] || '1440,390').split(',').map(Number);
 const REDUCE = process.argv[4] === 'reduce';
 const OUT = process.env.SCAN_OUT;
+const [PARTE, PARTES] = (process.env.SCAN_PARTE || '1/1').split('/').map(Number);
 if (OUT) fs.mkdirSync(OUT, { recursive: true });
 
-const USER = {
-  firstName: 'Maria', lastName: 'Silva', email: 'maria@example.com', password: 'senha123',
-  dateOfBirth: '1990-05-10', phone: '47999999999', CEP: '88370000',
-  address: { street: 'Rua Beira da Praia', neighborhood: 'Centro', city: 'Navegantes', state: 'SC' },
-};
-const ORDER = {
-  id: 1001, date: '2026-10-17T22:15:00.000Z', status: 'Recebido', paymentMethod: 'PIX', total: 29.49, address: USER.address,
-  items: [{ productId: 1, category: 'foods', name: 'Cheese Bacon', image: '/images/foods/cheese-bacon', unitPrice: 29.49, quantity: 1, removedIngredients: ['Tomate'], additionals: [{ name: 'Bacon', price: 3.5, quantity: 1 }], observation: '' }],
-};
-const SESSION = { user: USER, isAuthenticated: true, orderHistory: [ORDER], lastOrderId: 1001, nextOrderId: 1002 };
-const CART = { items: [ORDER.items[0]] };
+const LANCHE = { productId: 1, category: 'foods', quantity: 1, removedIngredients: ['Tomate'], additionals: [{ name: 'Bacon', quantity: 1 }] };
+// O carrinho guarda a imagem, que o servidor não devolve
+const linhas = (...escolhas) => pedido(1, escolhas).items.map((item) => ({ ...item, image: { foods: '/images/foods/cheese-bacon', drinks: '/images/drinks/coca-cola-lata', desserts: '/images/desserts/sorvete-pote' }[item.category] }));
+const CART = { 'smash-burger:cart:v1': { items: linhas(LANCHE) } };
+const CART3 = { 'smash-burger:cart:v1': { items: linhas(LANCHE, { productId: 2, category: 'drinks', quantity: 1 }, { productId: 1, category: 'desserts', quantity: 1 }) } };
+// Quem já pediu: três pedidos, um em cada tom do rótulo de status
+const PEDIU = { ...visitante(), 'smash-burger:orders': { lastOrderId: 1003, pending: null } };
+const TRES = () => ({ pedidos: [pedido(1003, [LANCHE]), pedido(1002, [LANCHE], { status: 'delivery' }), pedido(1001, [LANCHE], { status: 'completed' })] });
 const ADMIN = { firstName: 'Admin', lastName: 'User', email: 'admin@example.com', password: 'Demo1234', role: 'admin' };
-
-const LOGGED = { user: SESSION, 'smash-burger:session': SESSION, 'smash-burger:account': USER, 'smash-burger:cart:v1': CART, cart: CART };
 
 // Cardápio (desenho do Cardápio, §9): as categorias são rádios nativos escondidos sob o rótulo (o force
 // clica no label e confere que o rádio ficou marcado), e cada estado confere o seletor estável dele antes
 // do axe, para não medir a tela errada
 const marcar = async (p, nome) => { await p.getByRole('radio', { name: nome, exact: true }).check({ force: true }); await p.waitForTimeout(200); };
 const exigir = async (p, seletor, estado) => { if (!(await p.locator(seletor).count())) throw new Error(`${estado}: o estado não abriu (${seletor})`); };
-// Falha simulada da gravação no navegador (desenho dos componentes base, §9): o setItem e o removeItem
-// lançam erro só com window.__falharGravacao ligado, logo antes do clique. A camada simulada não muda
-const FALHA = () => {
-  for (const metodo of ['setItem', 'removeItem']) {
-    const original = Storage.prototype[metodo];
-    Storage.prototype[metodo] = function falhar(...args) {
-      if (window.__falharGravacao) throw new Error('falha simulada');
-      return original.apply(this, args);
-    };
-  }
-};
-const CART3 = { items: [
-  ORDER.items[0],
-  { productId: 2, category: 'drinks', name: 'Coca Cola Lata', image: '/images/drinks/coca-cola-lata', unitPrice: 4.99, quantity: 1, removedIngredients: [], additionals: [], observation: '' },
-  { productId: 1, category: 'desserts', name: 'Sorvete de Pote', image: '/images/desserts/sorvete-pote', unitPrice: 12.9, quantity: 1, removedIngredients: [], additionals: [], observation: '' },
-] };
+const marcarPix = async (p) => { await p.locator('input[name="payment-method"][value="pix"]').check({ force: true }); await p.waitForTimeout(300); };
+const confirmar = async (p) => { await marcarPix(p); await p.getByRole('button', { name: /Confirmar pedido/ }).click(); };
+const comAviso = async (p, texto, estado) => { await p.locator('.toast', { hasText: texto }).waitFor({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(500); await exigir(p, `.toast:has-text("${texto}")`, estado); };
 const ADMIN_SESSAO = { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } };
 const abrirModal = async (p, nome) => { await p.getByRole('button', { name: `Adicionar ${nome}`, exact: true }).click(); await p.waitForTimeout(600); };
 const SCENARIOS = {
@@ -99,14 +84,13 @@ const SCENARIOS = {
     { name: 'modal-adicional', hash: '#/menu', act: async (p) => { await abrirModal(p, 'Cheese Bacon'); await p.getByRole('button', { name: 'Aumentar Bacon' }).click(); await p.waitForTimeout(400); const bacon = await p.locator('dialog[open] .additionals-list .stepper__value').first().textContent(); if (bacon.trim() !== '1') throw new Error(`modal-adicional: o Bacon ficou em "${bacon.trim()}"`); } },
     // Carrinho, pagamento e confirmação (desenho do Carrinho, §9): cada estado confere o seletor dele
     { name: 'cart-vazio', hash: '#/cart', full: true, act: async (p) => { await exigir(p, '.cart-page .empty-state', 'cart-vazio'); } },
-    { name: 'cart-itens', hash: '#/cart', storage: { 'smash-burger:cart:v1': CART }, full: true, act: async (p) => { await exigir(p, '.cart-page__notice', 'cart-itens'); } },
-    { name: 'cart-logado', hash: '#/cart', storage: LOGGED, full: true, act: async (p) => { await exigir(p, '.cart-page__resumo a:has-text("Finalizar pedido")', 'cart-logado'); } },
-    { name: 'cart-desfazer', hash: '#/cart', storage: LOGGED, act: async (p) => { await p.getByRole('button', { name: 'Remover Cheese Bacon' }).click(); await p.waitForTimeout(300); await exigir(p, '.toast button:has-text("Desfazer")', 'cart-desfazer'); } },
-    { name: 'payment', hash: '#/payment', storage: LOGGED, full: true, act: async (p) => { await exigir(p, '.payment-page address', 'payment'); } },
-    { name: 'payment-sem-forma', hash: '#/payment', storage: LOGGED, act: async (p) => { await exigir(p, '.order-summary__cta .btn[aria-disabled="true"]', 'payment-sem-forma'); } },
-    { name: 'cart-seletor-minimo', hash: '#/cart', storage: LOGGED, act: async (p) => { await exigir(p, '.stepper button[aria-disabled="true"]', 'cart-seletor-minimo'); } },
+    { name: 'cart-itens', hash: '#/cart', storage: CART, full: true, act: async (p) => { await exigir(p, '.cart-page__resumo a:has-text("Finalizar pedido")', 'cart-itens'); } },
+    { name: 'cart-desfazer', hash: '#/cart', storage: CART, act: async (p) => { await p.getByRole('button', { name: 'Remover Cheese Bacon' }).click(); await p.waitForTimeout(300); await exigir(p, '.toast button:has-text("Desfazer")', 'cart-desfazer'); } },
+    { name: 'payment', hash: '#/payment', storage: CART, full: true, act: async (p) => { await exigir(p, '.payment-page__aviso', 'payment'); await exigir(p, '.payment-page address', 'payment'); } },
+    { name: 'payment-sem-forma', hash: '#/payment', storage: CART, act: async (p) => { await exigir(p, '.order-summary__cta .btn[aria-disabled="true"]', 'payment-sem-forma'); } },
+    { name: 'cart-seletor-minimo', hash: '#/cart', storage: CART, act: async (p) => { await exigir(p, '.stepper button[aria-disabled="true"]', 'cart-seletor-minimo'); } },
     {
-      name: 'cart-tres-avisos', hash: '#/cart', storage: { ...LOGGED, 'smash-burger:cart:v1': CART3 }, act: async (p) => {
+      name: 'cart-tres-avisos', hash: '#/cart', storage: CART3, act: async (p) => {
         for (const nome of ['Cheese Bacon', 'Coca Cola Lata', 'Sorvete de Pote']) {
           await p.getByRole('button', { name: `Remover ${nome}` }).click();
           await p.waitForTimeout(250);
@@ -125,75 +109,27 @@ const SCENARIOS = {
         await exigir(p, 'dialog[open] .stepper button[aria-disabled="true"]', 'modal-bebida-maximo');
       },
     },
+    { name: 'payment-marcada', hash: '#/payment', storage: CART, act: async (p) => { await marcarPix(p); await exigir(p, '.payment-option.is-checked', 'payment-marcada'); } },
+    // Recarregado depois de um envio sem resposta: a forma e o nome voltam preenchidos
     {
-      name: 'payment-sem-endereco', hash: '#/payment', full: true,
-      storage: { ...LOGGED, 'smash-burger:session': { ...SESSION, user: { ...USER, address: {} } }, 'smash-burger:account': { ...USER, address: {} } },
-      act: async (p) => { await exigir(p, '.payment-page__aviso', 'payment-sem-endereco'); },
+      name: 'payment-pendente', hash: '#/payment', full: true,
+      storage: { ...CART, 'smash-burger:orders': { lastOrderId: null, pending: { requestId: 'a'.repeat(32), paymentMethod: 'cash', customerName: 'Ana', signature: 'x' } } },
+      act: async (p) => { await exigir(p, '.payment-option.is-checked:has-text("Dinheiro")', 'payment-pendente'); if ((await p.locator('#customerName').inputValue()) !== 'Ana') throw new Error('payment-pendente: o nome não voltou'); },
     },
-    { name: 'payment-marcada', hash: '#/payment', storage: LOGGED, act: async (p) => { await p.locator('input[name="payment-method"][value="pix"]').check({ force: true }); await p.waitForTimeout(300); await exigir(p, '.payment-option.is-checked', 'payment-marcada'); } },
-    {
-      // A espera simulada de 800 ms é esticada só nesta página, para o axe medir o estado carregando
-      name: 'payment-enviando', hash: '#/payment', storage: LOGGED, act: async (p) => {
-        await p.locator('input[name="payment-method"][value="pix"]').check({ force: true });
-        await p.evaluate(() => { const original = window.setTimeout; window.setTimeout = (fn, ms, ...resto) => original(fn, ms === 800 ? 60000 : ms, ...resto); });
-        await p.getByRole('button', { name: /Confirmar pedido/ }).click();
-        await p.waitForTimeout(300);
-        await exigir(p, '.order-summary__cta .btn.is-loading', 'payment-enviando');
-      },
-    },
-    { name: 'confirmation', hash: '#/confirmation', storage: LOGGED, full: true, act: async (p) => { await exigir(p, '.confirmation-page__status h1', 'confirmation'); } },
-    // Login, cadastro e perfil (desenho da Conta, §9): cada estado confere o seletor dele
-    { name: 'login', hash: '#/login', full: true, act: async (p) => { await exigir(p, '.auth-panel #entrar-titulo', 'login'); } },
-    { name: 'login-erro', hash: '#/login', storage: { 'smash-burger:account': USER }, act: async (p) => { await p.fill('#email', USER.email); await p.fill('#password', 'errada123'); await p.getByRole('button', { name: 'Entrar', exact: true }).click(); await p.locator('.auth-form__anuncio .auth-alert').waitFor({ timeout: 3000 }).catch(() => {}); await exigir(p, '.auth-form__anuncio .auth-alert', 'login-erro'); } },
-    { name: 'login-senha-visivel', hash: '#/login', act: async (p) => { await p.fill('#password', 'senha123'); await p.getByRole('button', { name: 'Mostrar senha' }).click(); await exigir(p, '#password[type="text"]', 'login-senha-visivel'); await exigir(p, 'button.form-group__mostrar[aria-pressed="true"]', 'login-senha-visivel'); } },
-    { name: 'register', hash: '#/register', full: true, act: async (p) => { await exigir(p, '.auth-panel #cadastro-titulo', 'register'); } },
-    { name: 'register-vazio', hash: '#/register', full: true, act: async (p) => { await p.getByRole('button', { name: 'Criar conta', exact: true }).click(); await p.waitForTimeout(600); await exigir(p, '#firstName[aria-invalid="true"]', 'register-vazio'); } },
-    { name: 'register-conta-salva', hash: '#/register', storage: { 'smash-burger:account': USER }, full: true, act: async (p) => { await exigir(p, '#aviso-conta-salva', 'register-conta-salva'); } },
-    {
-      // A resposta do ViaCEP fica presa (a rota da página vence a do contexto), para medir a espera
-      name: 'register-cep-buscando', hash: '#/register', act: async (p) => {
-        await p.route('https://viacep.com.br/**', () => {});
-        await p.fill('#CEP', '89010000');
-        await p.waitForTimeout(300);
-        await exigir(p, '#CEP-ajuda .form-group__spinner', 'register-cep-buscando');
-      },
-    },
-    {
-      name: 'register-cep-unico', hash: '#/register', act: async (p) => {
-        await p.route('https://viacep.com.br/**', (r) => r.fulfill({ json: { logradouro: '', bairro: '', localidade: 'Serra Azul', uf: 'MG' } }));
-        await p.fill('#CEP', '35588000');
-        await p.locator('#CEP-ajuda', { hasText: 'vale para a cidade toda' }).waitFor({ timeout: 3000 }).catch(() => {});
-        await exigir(p, '#street', 'register-cep-unico');
-        await exigir(p, '#CEP-ajuda:has-text("vale para a cidade toda")', 'register-cep-unico');
-      },
-    },
-    { name: 'profile', hash: '#/profile', storage: LOGGED, full: true, act: async (p) => { await exigir(p, '.profile-page .profile-order', 'profile'); } },
-    { name: 'profile-itens', hash: '#/profile', storage: LOGGED, act: async (p) => { await p.getByText('Ver itens').first().click(); await p.waitForTimeout(300); await exigir(p, '.profile-order__details[open]', 'profile-itens'); } },
-    {
-      name: 'profile-sem-pedidos', hash: '#/profile', full: true,
-      storage: { ...LOGGED, 'smash-burger:session': { ...SESSION, orderHistory: [], lastOrderId: null, nextOrderId: 1001 } },
-      act: async (p) => { await exigir(p, '.profile-page .empty-state', 'profile-sem-pedidos'); },
-    },
-    { name: 'profile-salvo', hash: '#/profile', storage: LOGGED, act: async (p) => { await p.getByRole('button', { name: 'Salvar alterações' }).click(); await p.locator('.toast', { hasText: 'Dados salvos.' }).waitFor({ timeout: 4000 }).catch(() => {}); await exigir(p, '.toast-region__list--status .toast:has-text("Dados salvos.")', 'profile-salvo'); } },
-    {
-      name: 'profile-salvar-erro', hash: '#/profile', storage: LOGGED, init: FALHA, act: async (p) => {
-        await p.evaluate(() => { window.__falharGravacao = true; });
-        await p.getByRole('button', { name: 'Salvar alterações' }).click();
-        await p.locator('.toast-region__list--alert .toast').waitFor({ timeout: 4000 }).catch(() => {});
-        await exigir(p, '.toast-region__list--alert .toast .toast__icon', 'profile-salvar-erro');
-      },
-    },
-    { name: 'profile-excluir', hash: '#/profile', storage: LOGGED, act: async (p) => { await p.getByRole('button', { name: 'Excluir conta' }).click(); await p.waitForTimeout(600); await exigir(p, 'dialog[open][role="alertdialog"] #excluir-conta-titulo', 'profile-excluir'); } },
-    {
-      name: 'profile-excluir-erro', hash: '#/profile', storage: LOGGED, init: FALHA, act: async (p) => {
-        await p.getByRole('button', { name: 'Excluir conta' }).click();
-        await p.waitForTimeout(600);
-        await p.evaluate(() => { window.__falharGravacao = true; });
-        await p.locator('dialog[open]').getByRole('button', { name: 'Excluir conta' }).click();
-        await p.locator('dialog[open] .profile-delete__erro').waitFor({ timeout: 4000 }).catch(() => {});
-        await exigir(p, 'dialog[open] .profile-delete__erro', 'profile-excluir-erro');
-      },
-    },
+    { name: 'payment-enviando', hash: '#/payment', storage: CART, act: async (p, servidor) => { servidor.atraso = 60000; await confirmar(p); await p.waitForTimeout(300); await exigir(p, '.order-summary__cta .btn.is-loading', 'payment-enviando'); } },
+    { name: 'payment-total-novo', hash: '#/payment', storage: CART, act: async (p, servidor) => { servidor.resposta = { result: 'total_changed', items: pedido(1, [{ ...LANCHE, quantity: 2 }]).items, total: 58.98 }; await confirmar(p); await comAviso(p, 'O total mudou para', 'payment-total-novo'); } },
+    { name: 'payment-sem-resposta', hash: '#/payment', storage: CART, act: async (p, servidor) => { servidor.fora = true; await confirmar(p); await comAviso(p, 'Seu carrinho está guardado.', 'payment-sem-resposta'); } },
+    { name: 'cart-fora-do-cardapio', hash: '#/payment', storage: CART, act: async (p, servidor) => { servidor.resposta = { result: 'unavailable', names: ['Cheese Bacon'] }; await confirmar(p); await comAviso(p, 'saiu do cardápio', 'cart-fora-do-cardapio'); await exigir(p, '.cart-page .cart-item', 'cart-fora-do-cardapio'); } },
+    { name: 'confirmation', hash: '#/confirmation', storage: PEDIU, servidor: TRES, full: true, act: async (p) => { await exigir(p, '.confirmation-page__status h1', 'confirmation'); } },
+    { name: 'confirmation-buscando', hash: '#/confirmation', storage: PEDIU, servidor: () => ({ atraso: 60000 }), preso: true, act: async (p) => { await exigir(p, '.confirmation-page__buscando', 'confirmation-buscando'); } },
+    { name: 'confirmation-sumiu', hash: '#/confirmation', storage: PEDIU, full: true, act: async (p) => { await exigir(p, '.confirmation-page .empty-state:has-text("Não encontramos")', 'confirmation-sumiu'); } },
+    { name: 'confirmation-sem-resposta', hash: '#/confirmation', storage: PEDIU, servidor: () => ({ fora: true }), full: true, act: async (p) => { await p.locator('.confirmation-page .empty-state').waitFor({ timeout: 12000 }).catch(() => {}); await exigir(p, '.confirmation-page .empty-state:has-text("Não conseguimos")', 'confirmation-sem-resposta'); } },
+    { name: 'orders', hash: '#/orders', storage: PEDIU, servidor: TRES, full: true, act: async (p) => { await exigir(p, '.order-card .m3-status--sucesso', 'orders'); } },
+    { name: 'orders-itens', hash: '#/orders', storage: PEDIU, servidor: TRES, act: async (p) => { await p.getByText('Ver itens').first().click(); await p.waitForTimeout(300); await exigir(p, '.order-card__details[open]', 'orders-itens'); } },
+    { name: 'orders-vazio', hash: '#/orders', full: true, act: async (p) => { await exigir(p, '.orders-page .empty-state:has-text("Nenhum pedido")', 'orders-vazio'); } },
+    { name: 'orders-carregando', hash: '#/orders', storage: PEDIU, servidor: () => ({ atraso: 60000 }), preso: true, act: async (p) => { await exigir(p, '.orders-page__carregando', 'orders-carregando'); } },
+    { name: 'orders-atualizando', hash: '#/orders', storage: PEDIU, servidor: TRES, act: async (p, servidor) => { servidor.atraso = 60000; await p.getByRole('button', { name: 'Atualizar' }).click(); await p.waitForTimeout(300); await exigir(p, '.orders-page__header .btn.is-loading', 'orders-atualizando'); } },
+    { name: 'orders-sem-resposta', hash: '#/orders', storage: PEDIU, servidor: () => ({ fora: true }), full: true, act: async (p) => { await p.locator('.orders-page .empty-state').waitFor({ timeout: 12000 }).catch(() => {}); await exigir(p, '.orders-page .empty-state:has-text("Não conseguimos")', 'orders-sem-resposta'); } },
     // A observação do modal Personalizar, com texto (o FormGroup novo no diálogo)
     { name: 'modal-observacao', hash: '#/menu', act: async (p) => { await abrirModal(p, 'Cheese Bacon'); await p.fill('dialog[open] #observacao', 'Bem passado, sem sal'); await exigir(p, 'dialog[open] #observacao', 'modal-observacao'); } },
     { name: '404', hash: '#/rota-inexistente' },
@@ -255,7 +191,7 @@ const SCENARIOS = {
     { name: 'admin-menu-perfil', hash: '#/admin/orders', storage: { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } }, act: async (p) => { await p.locator('.navbar-profile__avatar').click(); await p.waitForTimeout(400); await exigir(p, '#menu-perfil-admin:visible', 'admin-menu-perfil'); } },
   ],
 };
-const list = GROUP === 'todos' ? [...SCENARIOS.loja, ...SCENARIOS.admin] : SCENARIOS[GROUP];
+const list = (GROUP === 'todos' ? [...SCENARIOS.loja, ...SCENARIOS.admin] : SCENARIOS[GROUP]).filter((_, i) => i % PARTES === PARTE - 1);
 
 // SPEC-material §2.3: o texto da loja e do painel é a Roboto Variable
 const FONTE_BODY = '"Roboto Variable"';
@@ -270,18 +206,21 @@ let pesoTotal = 0;
 for (const w of VPS) {
   for (const sc of list) {
     const ctx = await browser.newContext({ viewport: { width: w, height: w === 390 ? 844 : 900 }, reducedMotion: REDUCE ? 'reduce' : 'no-preference' });
-    await ctx.route('https://viacep.com.br/**', (r) => r.fulfill({ json: { logradouro: 'Rua Beira da Praia', bairro: 'Centro', localidade: 'Navegantes', uf: 'SC' } }));
+    const { fora = false, ...opcoes } = sc.servidor?.() ?? {};
+    const servidor = await simularSupabase(ctx, opcoes);
+    servidor.fora = fora;
     const storage = Object.fromEntries(Object.entries(sc.storage || {}).map(([k, v]) => [k, JSON.stringify(v)]));
-    if (sc.init) await ctx.addInitScript(sc.init);
     await ctx.addInitScript((s) => { if (sessionStorage.getItem('__s')) return; localStorage.clear(); for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v); sessionStorage.setItem('__s', '1'); }, storage);
     const page = await ctx.newPage();
     // Violações da Content-Security-Policy do index.html: o Chromium as escreve no console
     const csp = [];
     page.on('console', (m) => { if (m.type() === 'error' && /Content Security Policy/i.test(m.text())) csp.push(m.text()); });
     await page.goto(BASE + sc.hash);
-    await page.waitForLoadState('networkidle').catch(() => {});
+    // Com a resposta do servidor presa, a rede nunca fica parada
+    if (sc.preso) await page.waitForTimeout(700);
+    else await page.waitForLoadState('networkidle').catch(() => {});
     await page.waitForTimeout(300);
-    if (sc.act) await sc.act(page);
+    if (sc.act) await sc.act(page, servidor);
     if (OUT) {
       const tag = `${sc.name}-${w}${REDUCE ? '-reduce' : ''}`;
       await page.screenshot({ path: `${OUT}/${tag}-viewport.png` });

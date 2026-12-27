@@ -69,6 +69,10 @@
   letter-spacing: var(--m3-body-m-tracking);
 }
 
+.payment-page__nome {
+  margin-top: var(--space-2);
+}
+
 // Aviso de demonstração. Borda nos modos de contraste, onde o fundo some
 .payment-page__aviso {
   @include reserva-de-sombra;

@@ -4,20 +4,23 @@
 // a volta do último ao primeiro), o foco não coberto pelo grupo grudado e pelo cabeçalho (1440, 390 e
 // 360) e o grupo numa linha em 360 px. No carrinho e no pagamento (etapa 7): as setas do pagamento em
 // 390 com a altura de KB_ALTURA (rode com 844, 830 e 800), o Shift+Tab sem forma marcada, o foco não
-// coberto no carrinho do visitante e no pagamento sem endereço, e o "Remover" vizinho contra o aviso. Nos
+// coberto no carrinho e no pagamento preenchido, e o "Remover" vizinho contra o aviso. Nos
 // componentes base (etapa 10): o foco preso nas confirmações e nos "Detalhes" (também a partir do
 // título), o seletor no limite, o "Fechar aviso" pelo teclado, o tempo do "Desfazer", três avisos e o
 // CTA grudado do pagamento contra o aviso.
 import { chromium } from 'playwright';
+import { pedido, simularSupabase, visitante } from './supabase-simulado.mjs';
 const BASE = 'http://localhost:4173/smash-burguer/';
 // Altura das telas da checagem do foco não coberto (padrão 844, a da matriz da §13.3)
 const ALTURA = Number(process.env.KB_ALTURA || 844);
-const USER = { firstName: 'Maria', lastName: 'Silva', email: 'maria@example.com', password: 'senha123', CEP: '88370000', address: { street: 'Rua Beira da Praia', neighborhood: 'Centro', city: 'Navegantes', state: 'SC' } };
-const SESSION = { user: USER, isAuthenticated: true, orderHistory: [], lastOrderId: null, nextOrderId: 1001 };
 const CART = { items: [{ productId: 1, category: 'foods', name: 'Cheese Bacon', image: '/images/foods/cheese-bacon', unitPrice: 25.99, quantity: 1, removedIngredients: [], additionals: [], observation: '' }] };
-// Pedido feito, para a confirmação abrir na checagem do foco não coberto
-const ORDER = { id: 1001, date: '2026-10-17T22:15:00.000Z', status: 'Recebido', paymentMethod: 'PIX', total: 25.99, address: USER.address, items: CART.items };
-const SESSION_PEDIDO = { ...SESSION, orderHistory: [ORDER], lastOrderId: 1001, nextOrderId: 1002 };
+// Quem já pediu, para a confirmação e "Meus pedidos" abrirem com o pedido
+const PEDIDOS = () => ({ pedidos: [pedido(1002, [{ productId: 1, category: 'foods', quantity: 1 }]), pedido(1001, [{ productId: 2, category: 'drinks', quantity: 2 }])] });
+const PEDIU = { ...visitante(), 'smash-burger:orders': { lastOrderId: 1002, pending: null } };
+// KB_PARTE=2/3 roda só a segunda de três partes dos blocos, para dividir o roteiro em processos
+const [PARTE, PARTES] = (process.env.KB_PARTE || '1/1').split('/').map(Number);
+let bloco = 0;
+const vez = () => (bloco += 1) % PARTES === PARTE % PARTES;
 let failures = 0;
 const check = (c, l, x = '') => { if (!c) failures++; console.log(`${c ? '  ✓' : '  ✗'} ${l}${x ? ` — ${x}` : ''}`); };
 const browser = await chromium.launch();
@@ -142,9 +145,10 @@ async function tabAll(page, label, max = 60) {
 }
 
 for (const w of [1440, 390]) {
+  if (!vez()) continue;
   console.log(`=== ${w}`);
   const ctx = await browser.newContext({ viewport: { width: w, height: w === 390 ? 844 : 900 } });
-  await ctx.addInitScript(([s, c, u]) => { if (!sessionStorage.getItem('k')) { localStorage.clear(); localStorage.setItem('smash-burger:session', s); localStorage.setItem('smash-burger:cart:v1', c); localStorage.setItem('smash-burger:account', u); sessionStorage.setItem('k', '1'); } }, [JSON.stringify(SESSION), JSON.stringify(CART), JSON.stringify(USER)]);
+  await seed(ctx, { 'smash-burger:cart:v1': CART });
   const page = await ctx.newPage();
   await page.goto(BASE + '#/');
   await page.waitForLoadState('networkidle');
@@ -154,7 +158,7 @@ for (const w of [1440, 390]) {
   await page.keyboard.press('Enter');
   check(await page.evaluate(() => document.activeElement.id === 'conteudo'), 'Enter no skip link leva o foco ao conteúdo');
 
-  // Ordem do Tab no topo: skip link, marca, Início, Cardápio, Perfil, carrinho e o <main>. O reload
+  // Ordem do Tab no topo: skip link, marca, Início, Cardápio, Pedidos, carrinho e o <main>. O reload
   // começa o foco do início do documento (trocar só o hash manteria o foco no <main>)
   await page.goto(BASE + '#/menu');
   await page.reload();
@@ -164,7 +168,7 @@ for (const w of [1440, 390]) {
     await page.keyboard.press('Tab');
     order.push(await page.evaluate(() => { const el = document.activeElement; return document.getElementById('conteudo').contains(el) ? 'main' : (el.getAttribute('aria-label') || el.textContent).trim().replace(/\s+/g, ' '); }));
   }
-  check(order.join(' | ') === 'Pular para o conteúdo | Smash Burger | Início | Cardápio | Perfil | Carrinho, 1 item | main', 'ordem do Tab: skip, marca, os 3 links, carrinho e main', order.join(' | '));
+  check(order.join(' | ') === 'Pular para o conteúdo | Smash Burger | Início | Cardápio | Pedidos | Carrinho, 1 item | main', 'ordem do Tab: skip, marca, os 3 links, carrinho e main', order.join(' | '));
   await page.goto(BASE + '#/');
   await page.waitForLoadState('networkidle');
   await tabAll(page, 'Home');
@@ -261,23 +265,26 @@ for (const w of [1440, 390]) {
   check(await page.getByRole('button', { name: 'Menu principal' }).count() === 0, 'sem o botão do menu mobile');
   await ctx.close();
 
-  // §13.3, item 6: em 390 (a largura abaixo de lg da matriz), em todas as rotas da loja (com sessão;
-  // login e cadastro sem). O título da aba confirma a rota desenhada, sem redirecionamento
+  // §13.3, item 6: em 390 (a largura abaixo de lg da matriz), em todas as rotas da loja, de quem já pediu e
+  // de quem nunca pediu. O título da aba confirma a rota desenhada, sem redirecionamento
   if (w < 1024) {
     const fctx = await browser.newContext({ viewport: { width: w, height: ALTURA } });
-    await seed(fctx, { 'smash-burger:session': SESSION_PEDIDO, 'smash-burger:cart:v1': CART, 'smash-burger:account': USER });
+    await simularSupabase(fctx, PEDIDOS());
+    await seed(fctx, { ...PEDIU, 'smash-burger:cart:v1': CART });
     const fp = await fctx.newPage();
-    for (const [hash, name, title] of [['#/', 'Home', 'Início'], ['#/menu', 'Cardápio', 'Cardápio'], ['#/cart', 'Carrinho', 'Seu carrinho'], ['#/payment', 'Pagamento', 'Finalizar pedido'], ['#/confirmation', 'Confirmação', 'Pedido recebido'], ['#/profile', 'Perfil', 'Sua conta'], ['#/rota-inexistente', '404', 'Página não encontrada']]) {
+    for (const [hash, name, title] of [['#/', 'Home', 'Início'], ['#/menu', 'Cardápio', 'Cardápio'], ['#/cart', 'Carrinho', 'Seu carrinho'], ['#/payment', 'Pagamento', 'Finalizar pedido'], ['#/confirmation', 'Confirmação', 'Pedido recebido'], ['#/orders', 'Meus pedidos', 'Meus pedidos'], ['#/rota-inexistente', '404', 'Página não encontrada']]) {
       const opened = await openRoute(fp, hash, title);
-      check(opened && fp.url().endsWith(hash), `${name}: a rota abre com a sessão semeada`, `${fp.url().split('#')[1]} "${await fp.title()}"`);
+      check(opened && fp.url().endsWith(hash), `${name}: a rota abre com o pedido semeado`, `${fp.url().split('#')[1]} "${await fp.title()}"`);
       await focusNotCovered(fp, `${name} em ${w}`);
     }
     await fctx.close();
     const gctx = await browser.newContext({ viewport: { width: w, height: ALTURA } });
+    await simularSupabase(gctx);
+    await seed(gctx, { 'smash-burger:orders': { lastOrderId: 1002, pending: null } });
     const gp = await gctx.newPage();
-    for (const [hash, name, title] of [['#/login', 'Login', 'Entrar'], ['#/register', 'Cadastro', 'Criar conta']]) {
+    for (const [hash, name, title] of [['#/orders', 'Meus pedidos sem pedido', 'Meus pedidos'], ['#/confirmation', 'Confirmação sem o pedido', 'Pedido recebido']]) {
       const opened = await openRoute(gp, hash, title);
-      check(opened && gp.url().endsWith(hash), `${name}: a rota abre sem sessão`, `${gp.url().split('#')[1]} "${await gp.title()}"`);
+      check(opened && gp.url().endsWith(hash), `${name}: a rota abre`, `${gp.url().split('#')[1]} "${await gp.title()}"`);
       await focusNotCovered(gp, `${name} em ${w}`);
     }
     await gctx.close();
@@ -339,17 +346,16 @@ const CART6 = { items: [
   linha(3, 'drinks', 'Suco de Abacaxi', '/images/drinks/suco-abacaxi', 7.99),
   linha(4, 'foods', 'X-Salada', '/images/foods/x-salada', 20.9),
 ] };
-const SEM_ENDERECO = { ...USER, address: {} };
-{
+if (vez()) {
   console.log(`=== carrinho e pagamento em 390×${ALTURA}`);
   const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
-  await seed(c, { 'smash-burger:session': SESSION, 'smash-burger:cart:v1': CART, 'smash-burger:account': USER });
+  await seed(c, { 'smash-burger:cart:v1': CART });
   const p = await c.newPage();
 
   // Setas do pagamento (pendência da etapa 4): o Tab entra no primeiro rádio, o Espaço marca, as setas
   // descem até o Dinheiro e voltam ao primeiro; a opção focada nunca cruza a toolbar
   await openRoute(p, '#/payment', 'Finalizar pedido');
-  await p.getByRole('link', { name: 'Alterar no perfil' }).focus();
+  await p.locator('#customerName').focus();
   await p.keyboard.press('Tab');
   const passos = [await p.evaluate(cobertoPor)];
   await p.keyboard.press('Space');
@@ -406,19 +412,15 @@ const SEM_ENDERECO = { ...USER, address: {} };
   check(['credit', 'cash'].includes(ultimo.valor) && !ultimo.marcado && !ultimo.barra, `pagamento em 390×${ALTURA}: Shift+Tab sem marcado cai no grupo e tira a opção de baixo da toolbar`, `${ultimo.valor} (${ultimo.topo}–${ultimo.base})`);
   await c.close();
 
-  // Foco não coberto também no carrinho do visitante e no pagamento sem endereço
+  // Foco não coberto também com três itens no carrinho e com o pagamento já preenchido, pronto para confirmar
   const vctx = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
-  await seed(vctx, { 'smash-burger:cart:v1': CART3 });
+  await seed(vctx, { 'smash-burger:cart:v1': CART3, 'smash-burger:orders': { lastOrderId: null, pending: { requestId: 'a'.repeat(32), paymentMethod: 'cash', customerName: 'Ana', signature: 'x' } } });
   const vp = await vctx.newPage();
-  check(await openRoute(vp, '#/cart', 'Seu carrinho'), 'carrinho do visitante abre');
-  await focusNotCovered(vp, `Carrinho do visitante em 390×${ALTURA}`);
+  check(await openRoute(vp, '#/cart', 'Seu carrinho'), 'carrinho com três itens abre');
+  await focusNotCovered(vp, `Carrinho com três itens em 390×${ALTURA}`);
+  check(await openRoute(vp, '#/payment', 'Finalizar pedido') && await vp.locator('input[name="payment-method"][value="cash"]').isChecked(), 'pagamento abre com a forma e o nome do envio pendente');
+  await focusNotCovered(vp, `Pagamento preenchido em 390×${ALTURA}`);
   await vctx.close();
-  const sctx = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
-  await seed(sctx, { 'smash-burger:session': { ...SESSION, user: SEM_ENDERECO }, 'smash-burger:cart:v1': CART, 'smash-burger:account': SEM_ENDERECO });
-  const sp = await sctx.newPage();
-  check(await openRoute(sp, '#/payment', 'Finalizar pedido') && await sp.locator('.payment-page__aviso').count() === 1, 'pagamento sem endereço abre com o aviso');
-  await focusNotCovered(sp, `Pagamento sem endereço em 390×${ALTURA}`);
-  await sctx.close();
 }
 
 // "Remover" vizinho contra o aviso (desenho do Carrinho, §4, e dos componentes base, §4.5): remover um
@@ -427,9 +429,10 @@ const SEM_ENDERECO = { ...USER, address: {} };
 // 96 px, abaixo de lg; a 16 px do pé a partir de lg, onde o aviso o cobriria) e sobe acima da reserva do
 // aviso (scroll-padding-bottom de 200 px abaixo de lg e de 120 px a partir dele)
 for (const [w, h, removido, vizinho] of [[390, ALTURA, 'Suco de Abacaxi', 'X-Salada'], [1024, 768, 'Suco de Abacaxi', 'X-Salada'], [1440, 900, 'Suco de Abacaxi', 'X-Salada']]) {
+  if (!vez()) continue;
   const pe = w >= 1024 ? 16 : 96;
   const c = await browser.newContext({ viewport: { width: w, height: h } });
-  await seed(c, { 'smash-burger:session': SESSION, 'smash-burger:cart:v1': CART6, 'smash-burger:account': USER });
+  await seed(c, { 'smash-burger:cart:v1': CART6 });
   const p = await c.newPage();
   await openRoute(p, '#/cart', 'Seu carrinho');
   const alvo = p.getByRole('button', { name: `Remover ${removido}` });
@@ -451,9 +454,9 @@ for (const [w, h, removido, vizinho] of [[390, ALTURA, 'Suco de Abacaxi', 'X-Sal
 
 // Pelo mouse (e pelo toque), a reserva do aviso não vale: quem clica não vê o anel, e o foco no
 // "Remover" vizinho muda sem rolar a página (/code-review da etapa 7). Em 390, perto do pé, com o mouse
-{
+if (vez()) {
   const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
-  await seed(c, { 'smash-burger:session': SESSION, 'smash-burger:cart:v1': CART6, 'smash-burger:account': USER });
+  await seed(c, { 'smash-burger:cart:v1': CART6 });
   const p = await c.newPage();
   await openRoute(p, '#/cart', 'Seu carrinho');
   const alvo = p.getByRole('button', { name: 'Remover Suco de Abacaxi' });
@@ -468,7 +471,7 @@ for (const [w, h, removido, vizinho] of [[390, ALTURA, 'Suco de Abacaxi', 'X-Sal
 
 // Janela de 360 px (desenho do Cardápio, §5.2): o grupo de categorias cabe numa linha, sem rolagem, e o
 // foco que volta pela grade não fica sob ele
-{
+if (vez()) {
   const c = await browser.newContext({ viewport: { width: 360, height: 800 } });
   const p = await c.newPage();
   await p.goto(BASE + '#/menu');
@@ -483,150 +486,77 @@ for (const [w, h, removido, vizinho] of [[390, ALTURA, 'Suco de Abacaxi', 'X-Sal
   await c.close();
 }
 
-// Login, Cadastro e Perfil (desenho da Conta, §4, §5.3, §5.5 e §9), em 390 com a altura de KB_ALTURA
-// (rode com 844 e 800). O ViaCEP é simulado por page.route; nada sai para a rede
-const VIACEP = { logradouro: 'Rua XV de Novembro', bairro: 'Centro', localidade: 'Blumenau', uf: 'SC' };
-const VIACEP_UNICO = { logradouro: '', bairro: '', localidade: 'Serra Azul', uf: 'MG' };
-const NAVEGANTES = { logradouro: 'Rua Beira da Praia', bairro: 'Centro', localidade: 'Navegantes', uf: 'SC' };
-// O perfil só salva com todos os campos válidos: o USER de cima não tem celular
-const PERFIL = { ...USER, phone: '47999999999' };
-const SESSAO_PERFIL = { ...SESSION, user: PERFIL };
-const simularViaCep = (page, resposta) => page.route('https://viacep.com.br/**', (r) => r.fulfill({ json: resposta }));
-const nomeDoFoco = () => { const el = document.activeElement; return el.id || (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' '); };
-// O retângulo de um elemento cabe na janela e não cruza a toolbar flutuante
-const aVista = (seletor) => {
-  const r = document.querySelector(seletor)?.getBoundingClientRect();
-  const barra = document.querySelector('.m3-ferramentas').getBoundingClientRect();
-  if (!r || r.height === 0) return { ok: false, motivo: 'sem caixa' };
-  const cruza = Math.min(r.bottom, barra.bottom) > Math.max(r.top, barra.top) && Math.min(r.right, barra.right) > Math.max(r.left, barra.left);
-  return { ok: r.top >= 0 && r.bottom <= innerHeight && !cruza, topo: Math.round(r.top), base: Math.round(r.bottom), barra: Math.round(barra.top) };
-};
-
-// Ordem do Tab no cadastro: a do DOM, com o botão de mostrar a senha depois da senha e, com o CEP único
-// da cidade, a rua e o bairro logo depois do CEP. Nenhum foco cruza a toolbar
-for (const unico of [false, true]) {
+// Ordem do Tab no pagamento: a do DOM, com uma parada só no grupo de rádios. Nenhum foco cruza a toolbar
+const nomeDoFoco = () => { const el = document.activeElement; return el.id || (el.getAttribute('aria-label') || el.value || el.textContent || '').trim().replace(/\s+/g, ' '); };
+if (vez()) {
   const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
+  await seed(c, { 'smash-burger:cart:v1': CART });
   const p = await c.newPage();
-  await simularViaCep(p, unico ? VIACEP_UNICO : VIACEP);
-  await openRoute(p, '#/register', 'Criar conta');
-  await p.fill('#CEP', unico ? '35588000' : '89010000');
-  await p.locator('#CEP-ajuda', { hasText: unico ? 'vale para a cidade toda' : 'Blumenau' }).waitFor({ timeout: 3000 }).catch(() => {});
-  await p.locator('#firstName').focus();
+  await openRoute(p, '#/payment', 'Finalizar pedido');
+  await p.locator('#conteudo').focus();
   const ordem = [];
   const sob = [];
-  for (let i = 0; i < 40; i++) {
-    const nome = await p.evaluate(nomeDoFoco);
-    if (nome !== ordem.at(-1)) {
-      ordem.push(nome);
-      const r = await p.evaluate(cobertoPor);
-      if (r.barra) sob.push(`${nome} (${r.topo}–${r.base})`);
-    }
-    if (nome === 'Entrar') break;
+  for (let i = 0; i < 3; i++) {
     await p.keyboard.press('Tab');
+    if (i === 1) await p.keyboard.press('Space');
+    ordem.push(await p.evaluate(nomeDoFoco));
+    const r = await p.evaluate(cobertoPor);
+    if (r.barra) sob.push(`${ordem.at(-1)} (${r.topo}–${r.base})`);
   }
-  const esperada = ['firstName', 'lastName', 'email', 'password', 'Mostrar senha', 'dateOfBirth', 'phone', 'CEP', ...(unico ? ['street', 'neighborhood'] : []), 'Criar conta', 'Entrar'];
-  const rotulo = unico ? 'com CEP único da cidade' : 'com CEP de rua';
-  check(ordem.join(',') === esperada.join(','), `cadastro em 390×${ALTURA}, ${rotulo}: a ordem do Tab é a do DOM`, ordem.join(' → '));
-  check(sob.length === 0, `cadastro em 390×${ALTURA}, ${rotulo}: nenhum foco cruza a toolbar`, sob.join(' | '));
+  check(ordem.join(',') === 'customerName,credit,Confirmar pedido · R$ 25,99', `pagamento em 390×${ALTURA}: a ordem do Tab é nome, forma e confirmar`, ordem.join(' → '));
+  check(sob.length === 0, `pagamento em 390×${ALTURA}: nenhum foco cruza a toolbar`, sob.join(' | '));
   await c.close();
 }
 
-// Banner do cadastro com Enter no CEP (achado 1 da revisão): o foco fica no CEP, e a view rola o grupo
-// de envio (banner e botão) para a vista. A falha é a do WebCrypto (o site aberto por HTTP num IP da
-// rede): o addInitScript esconde o crypto.subtle, e o guarda do próprio app recusa o hash. A mensagem
-// tem 3 linhas em 390, o pior caso. A mutação desliga o scrollIntoView: o banner fica fora da vista
-async function bannerComEnterNoCep(semRolagem) {
-  const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
-  await c.addInitScript((desligar) => {
-    Object.defineProperty(globalThis.crypto, 'subtle', { get: () => undefined });
-    if (desligar) Element.prototype.scrollIntoView = () => {};
-  }, semRolagem);
-  const p = await c.newPage();
-  await simularViaCep(p, VIACEP);
-  await openRoute(p, '#/register', 'Criar conta');
-  for (const [id, valor] of [['firstName', 'Maria'], ['lastName', 'Silva'], ['email', 'maria@example.com'], ['password', 'senha123'], ['dateOfBirth', '1990-05-10'], ['phone', '47999999999'], ['CEP', '89010000']]) await p.fill(`#${id}`, valor);
-  await p.locator('#CEP-ajuda', { hasText: 'Blumenau' }).waitFor({ timeout: 3000 }).catch(() => {});
-  await p.locator('#CEP').focus();
-  await p.keyboard.press('Enter');
-  await p.locator('.auth-form__anuncio .auth-alert').waitFor({ timeout: 4000 }).catch(() => {});
-  await p.waitForTimeout(300);
-  const r = await p.evaluate((aVistaFonte) => {
-    const aVista = new Function(`return (${aVistaFonte})`)();
-    return { foco: document.activeElement.id, texto: document.querySelector('.auth-form__anuncio')?.textContent.trim(), banner: aVista('.auth-form__anuncio .auth-alert'), botao: aVista('.auth-form__submit') };
-  }, aVista.toString());
-  await c.close();
-  return r;
-}
-{
-  const r = await bannerComEnterNoCep(false);
-  check(r.foco === 'CEP' && r.texto.startsWith('Abra o site por HTTPS'), `cadastro em 390×${ALTURA}: com Enter no CEP e a falha do WebCrypto, o foco fica no CEP e a região do alerta tem a mensagem`, `${r.foco}: ${r.texto}`);
-  check(r.banner.ok && r.botao.ok, `cadastro em 390×${ALTURA}: o banner e o botão ficam na janela, fora da toolbar`, `banner ${JSON.stringify(r.banner)}; botão ${JSON.stringify(r.botao)}`);
-  const m = await bannerComEnterNoCep(true);
-  check(!m.banner.ok, `cadastro em 390×${ALTURA}: mutação — sem a rolagem do grupo de envio, o banner fica fora da vista ou sob a toolbar`, JSON.stringify(m.banner));
-}
-
-// O aviso "Dados salvos." sobre o "Salvar alterações" (§4): o botão, chegado pelo Tab, fica perto do pé;
-// o aviso nasce acima da toolbar, e a view rola o foco para fora de baixo dele. A mutação desliga o
+// O aviso de um envio que falhou sobre o "Confirmar pedido": o botão, chegado pelo Tab, fica perto do pé; o
+// aviso nasce acima da toolbar, e a tela rola o foco para fora de baixo dele. A mutação desliga o
 // scrollIntoView: o aviso cobre o botão
-async function salvarPeloTeclado(semRolagem) {
+async function confirmarPeloTeclado(semRolagem) {
   const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
   if (semRolagem) await c.addInitScript(() => { Element.prototype.scrollIntoView = () => {}; });
-  await seed(c, { 'smash-burger:session': SESSAO_PERFIL, 'smash-burger:cart:v1': CART, 'smash-burger:account': PERFIL });
+  const servidor = await simularSupabase(c);
+  servidor.fora = true;
+  await seed(c, { 'smash-burger:cart:v1': CART });
   const p = await c.newPage();
-  await simularViaCep(p, NAVEGANTES);
-  await openRoute(p, '#/profile', 'Sua conta');
-  // O botão começa em parte visível, com 30 px acima da reserva da toolbar (o Chromium centraliza o foco
-  // que vem de fora da tela): o Tab o traz o mínimo, e ele para perto do pé
-  await p.getByRole('button', { name: 'Salvar alterações' }).evaluate((el) => { const r = el.getBoundingClientRect(); scrollBy(0, r.top - (innerHeight - 96 - 30)); });
-  await p.locator('#state').evaluate((el) => el.focus({ preventScroll: true }));
+  await openRoute(p, '#/payment', 'Finalizar pedido');
+  await p.locator('input[name="payment-method"][value="cash"]').check({ force: true });
+  // O botão começa em parte visível, com 30 px acima da reserva da toolbar: o Tab o traz o mínimo
+  await p.locator('.order-summary__cta button').evaluate((el) => { const r = el.getBoundingClientRect(); scrollBy(0, r.top - (innerHeight - 96 - 30)); });
+  await p.locator('input[name="payment-method"][value="cash"]').evaluate((el) => el.focus({ preventScroll: true }));
   await p.keyboard.press('Tab');
   const antes = await p.evaluate(cobertoPor);
   await p.keyboard.press('Enter');
-  await p.locator('.toast-region .toast', { hasText: 'Dados salvos.' }).waitFor({ timeout: 4000 }).catch(() => {});
+  await p.locator('.toast-region .toast', { hasText: 'Seu carrinho está guardado.' }).waitFor({ timeout: 12000 }).catch(() => {});
   await p.waitForTimeout(400);
   const depois = await p.evaluate(cobertoPor);
   await c.close();
   return { antes, depois };
 }
-{
-  const { antes, depois } = await salvarPeloTeclado(false);
-  check(antes.nome === 'Salvar alterações' && !antes.barra, `perfil em 390×${ALTURA}: o Tab leva ao "Salvar alterações", fora da toolbar`, `${antes.nome} (${antes.topo}–${antes.base})`);
-  check(depois.avisos === 1 && depois.nome === 'Salvar alterações' && !depois.aviso && !depois.barra, `perfil em 390×${ALTURA}: com o aviso "Dados salvos.", o botão focado (com o anel) não fica sob o aviso nem sob a toolbar`, `${depois.topo}–${depois.base}, rolagem ${antes.rolagem} → ${depois.rolagem}`);
-  const m = await salvarPeloTeclado(true);
-  check(m.depois.avisos === 1 && m.depois.aviso, `perfil em 390×${ALTURA}: mutação — sem a rolagem da ProfileView, o aviso cobre o botão`, `${m.depois.topo}–${m.depois.base}`);
+if (vez()) {
+  const [{ antes, depois }, m] = await Promise.all([confirmarPeloTeclado(false), confirmarPeloTeclado(true)]);
+  check(antes.nome.startsWith('Confirmar pedido') && !antes.barra, `pagamento em 390×${ALTURA}: o Tab leva ao "Confirmar pedido", fora da toolbar`, `${antes.nome} (${antes.topo}–${antes.base})`);
+  check(depois.avisos === 1 && depois.nome.startsWith('Confirmar pedido') && !depois.aviso && !depois.barra, `pagamento em 390×${ALTURA}: com o aviso de falha, o botão focado (com o anel) não fica sob o aviso nem sob a toolbar`, `${depois.topo}–${depois.base}, rolagem ${antes.rolagem} → ${depois.rolagem}`);
+  check(m.depois.avisos === 1 && m.depois.aviso, `pagamento em 390×${ALTURA}: mutação — sem a rolagem, o aviso cobre o botão`, `${m.depois.topo}–${m.depois.base}`);
 }
 
-// Pelo mouse, a página não pula: com o botão à vista, o clique em "Salvar alterações" não rola
-{
+// "Meus pedidos": o "Atualizar" pelo teclado não perde o foco, e o anel do "Ver itens" fica por dentro
+if (vez()) {
   const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
-  await seed(c, { 'smash-burger:session': SESSAO_PERFIL, 'smash-burger:cart:v1': CART, 'smash-burger:account': PERFIL });
+  await simularSupabase(c, PEDIDOS());
+  await seed(c, PEDIU);
   const p = await c.newPage();
-  await simularViaCep(p, NAVEGANTES);
-  await openRoute(p, '#/profile', 'Sua conta');
-  const botao = p.getByRole('button', { name: 'Salvar alterações' });
-  await botao.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  const rolagemAntes = await p.evaluate(() => Math.round(scrollY));
-  await botao.click();
-  await p.locator('.toast-region .toast', { hasText: 'Dados salvos.' }).waitFor({ timeout: 4000 }).catch(() => {});
+  await openRoute(p, '#/orders', 'Meus pedidos');
+  await p.getByRole('button', { name: 'Atualizar' }).focus();
+  await p.keyboard.press('Enter');
   await p.waitForTimeout(400);
-  const depois = await p.evaluate(() => ({ rolagem: Math.round(scrollY), avisos: document.querySelectorAll('.toast-region .toast').length }));
-  check(depois.avisos === 1 && depois.rolagem === rolagemAntes, `perfil em 390×${ALTURA}: pelo mouse, salvar não rola a página`, `rolagem ${rolagemAntes} → ${depois.rolagem}`);
-  await c.close();
-}
-
-// "Ver itens": o anel por dentro (outline-offset negativo), de 3 px
-{
-  const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
-  await seed(c, { 'smash-burger:session': SESSION_PEDIDO, 'smash-burger:cart:v1': CART, 'smash-burger:account': USER });
-  const p = await c.newPage();
-  await simularViaCep(p, NAVEGANTES);
-  await openRoute(p, '#/profile', 'Sua conta');
-  await p.locator('.profile-order__summary').first().focus();
-  await p.keyboard.press('Shift+Tab');
+  const atualizar = await p.evaluate(() => ({ foco: document.activeElement.textContent.trim(), live: document.querySelector('[data-announcer]').textContent.trim() }));
+  check(atualizar.foco === 'Atualizar' && atualizar.live === 'Pedidos atualizados.', '"Atualizar" pelo teclado: o foco fica no botão, e o fim é anunciado', JSON.stringify(atualizar));
   await p.keyboard.press('Tab');
-  const anel = await p.evaluate(() => ({ ...(() => { const s = getComputedStyle(document.activeElement); return { offset: parseFloat(s.outlineOffset) }; })(), tag: document.activeElement.tagName }));
+  const anel = await p.evaluate(() => ({ offset: parseFloat(getComputedStyle(document.activeElement).outlineOffset), tag: document.activeElement.tagName }));
   const ring = await p.evaluate(ringOf);
   check(anel.tag === 'SUMMARY' && ring.ok && anel.offset < 0, '"Ver itens": anel de 3 px por dentro', `${ring.outline}, offset ${anel.offset}`);
+  await p.keyboard.press('Enter');
+  check(await p.locator('.order-card__details[open]').count() === 1, '"Ver itens" abre pelo Enter');
   await c.close();
 }
 
@@ -673,6 +603,7 @@ async function focoNoPainel(p, label, max = 90) {
   check(cobertos.length === 0, `${label}: nenhum foco inteiro sob o cabeçalho grudado`, cobertos.join(' | '));
 }
 for (const w of [1440, 390]) {
+  if (!vez()) continue;
   const c = await browser.newContext({ viewport: { width: w, height: w === 390 ? ALTURA : 900 } });
   await seed(c, ADMIN_SESSAO);
   const p = await c.newPage();
@@ -682,7 +613,7 @@ for (const w of [1440, 390]) {
   }
   await c.close();
 }
-{
+if (vez()) {
   console.log(`=== painel: gaveta em 390×${ALTURA}`);
   const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
   await seed(c, ADMIN_SESSAO);
@@ -728,7 +659,7 @@ async function atualizarPeloTeclado(semRolagem) {
   await c.close();
   return { antes, depois };
 }
-{
+if (vez()) {
   const { antes, depois } = await atualizarPeloTeclado(false);
   check(antes.nome.includes('Atualizar status'), `painel em 390×${ALTURA}: o Tab leva ao "Atualizar status" perto do pé`, `${antes.nome} (${antes.topo}–${antes.base})`);
   check(depois.avisos === 1 && depois.nome.includes('Atualizar status') && !depois.aviso, `painel em 390×${ALTURA}: com o aviso no pé, o "Atualizar status" focado (com o anel) não fica sob ele`, `${depois.topo}–${depois.base}, rolagem ${antes.rolagem} → ${depois.rolagem}`);
@@ -736,7 +667,7 @@ async function atualizarPeloTeclado(semRolagem) {
   check(m.depois.avisos === 1 && m.depois.aviso, `painel em 390×${ALTURA}: mutação — sem a rolagem da OrderManagement, o aviso cobre o botão`, `${m.depois.topo}–${m.depois.base}`);
 }
 // Pelo ponteiro, a página não pula
-{
+if (vez()) {
   const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
   await seed(c, ADMIN_SESSAO);
   const p = await c.newPage();
@@ -753,6 +684,7 @@ async function atualizarPeloTeclado(semRolagem) {
 }
 // O "Novo produto" depois de criar, pelo teclado: o foco volta ao botão, fora do aviso (no pé)
 for (const [w, h] of [[1024, 768], [1440, 900]]) {
+  if (!vez()) continue;
   const c = await browser.newContext({ viewport: { width: w, height: h } });
   await seed(c, ADMIN_SESSAO);
   const p = await c.newPage();
@@ -773,7 +705,7 @@ for (const [w, h] of [[1024, 768], [1440, 900]]) {
   await c.close();
 }
 // O "Editar" de um card perto do pé, em 390: o diálogo fecha, e o foco que volta não fica sob o aviso
-{
+if (vez()) {
   const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
   await seed(c, ADMIN_SESSAO);
   const p = await c.newPage();
@@ -821,16 +753,14 @@ async function confirmacaoPresa(p, label, origem, acao) {
   check(await p.evaluate(() => document.activeElement?.dataset.origem === '1'), `${label}: o Esc devolve o foco ao botão de origem`, await nomeFocado(p));
 }
 for (const w of [1440, 390]) {
+  if (!vez()) continue;
   const h = w === 390 ? ALTURA : 900;
   console.log(`=== confirmações e diálogos em ${w}×${h}`);
   const c = await browser.newContext({ viewport: { width: w, height: h } });
-  await seed(c, { ...ADMIN_SESSAO, 'smash-burger:session': SESSAO_PERFIL, 'smash-burger:account': PERFIL });
+  await seed(c, ADMIN_SESSAO);
   const p = await c.newPage();
   await abrirPainel(p, '#/admin/products', 'Produtos');
   await confirmacaoPresa(p, `"Excluir produto?" em ${w}`, p.getByRole('button', { name: 'Excluir', exact: true }).first(), 'Excluir produto');
-  await openRoute(p, '#/profile', '');
-  await p.locator('.profile-page').waitFor({ timeout: 3000 }).catch(() => {});
-  await confirmacaoPresa(p, `"Excluir conta?" em ${w}`, p.getByRole('button', { name: 'Excluir conta', exact: true }), 'Excluir conta');
 
   // "Detalhes" do pedido: o foco abre no título (sem controle no corpo); o Shift+Tab a partir dele vai ao
   // último focável (o "Fechar" do rodapé), e Tabs e Shift+Tabs alternados não saem
@@ -853,7 +783,7 @@ for (const w of [1440, 390]) {
 }
 
 // O seletor no limite: o foco fica no botão, com aria-disabled, e o Enter não muda o número
-{
+if (vez()) {
   console.log('=== seletor de quantidade no limite');
   const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
   await seed(c, { 'smash-burger:cart:v1': { items: [{ ...CART.items[0], quantity: 3 }] } });
@@ -872,10 +802,10 @@ for (const w of [1440, 390]) {
 }
 
 // O "Fechar aviso" pelo teclado: o foco não cai no body (vai à origem); o aviso com ação não some sozinho
-{
+if (vez()) {
   console.log('=== aviso pelo teclado');
   const c = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await seed(c, { 'smash-burger:session': SESSION, 'smash-burger:cart:v1': CART6, 'smash-burger:account': USER });
+  await seed(c, { 'smash-burger:cart:v1': CART6 });
   const p = await c.newPage();
   await openRoute(p, '#/cart', 'Seu carrinho');
   await p.getByRole('button', { name: 'Remover Cheese Bacon' }).focus();
@@ -911,8 +841,9 @@ for (const w of [1440, 390]) {
 // Três avisos: três remoções seguidas pelo teclado; o "Remover" focado não cruza nenhum aviso nem a
 // toolbar (em 390 e em 900, onde a toolbar ainda flutua)
 for (const w of [390, 900]) {
+  if (!vez()) continue;
   const c = await browser.newContext({ viewport: { width: w, height: ALTURA } });
-  await seed(c, { 'smash-burger:session': SESSION, 'smash-burger:cart:v1': CART6, 'smash-burger:account': USER });
+  await seed(c, { 'smash-burger:cart:v1': CART6 });
   const p = await c.newPage();
   await openRoute(p, '#/cart', 'Seu carrinho');
   const alvo = p.getByRole('button', { name: 'Remover Coca Cola Lata' });
@@ -933,8 +864,9 @@ for (const w of [390, 900]) {
 // focado (com o anel) não cruza o aviso. O carrinho confere os preços ao carregar: o preço muda pela
 // store (só no teste) depois de a página abrir
 for (const [w, h] of [[1024, 768], [1440, 900]]) {
+  if (!vez()) continue;
   const c = await browser.newContext({ viewport: { width: w, height: h } });
-  await seed(c, { 'smash-burger:session': SESSION, 'smash-burger:cart:v1': CART6, 'smash-burger:account': USER });
+  await seed(c, { 'smash-burger:cart:v1': CART6 });
   const p = await c.newPage();
   await openRoute(p, '#/payment', 'Finalizar pedido');
   await p.locator('input[name="payment-method"][value="pix"]').check({ force: true });

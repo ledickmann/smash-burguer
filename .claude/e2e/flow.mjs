@@ -1,6 +1,6 @@
 /* global process */
-// Fluxo do pedido de ponta a ponta (SPEC §13.4 e SPEC-material §13.4), com ViaCEP simulado e
-// localStorage limpo. A navegação é pela pílula (Início, Cardápio, Entrar/Perfil) e o carrinho, pelo FAB.
+// Fluxo do pedido de ponta a ponta, sem conta (SPEC §13.4 e SPEC-material §13.4), com o Supabase simulado e
+// localStorage limpo. A navegação é pela pílula (Início, Cardápio, Pedidos) e o carrinho, pelo FAB.
 // O lanche e a bebida entram pela Home: a folha de ingredientes pelo split, o modal e o retorno
 // "Adicionado" no split e no botão tonal da lista (SPEC-material §13.4 e §7.6). Antes, o Cheese Bacon
 // entra também pelo Cardápio, com o foco de volta ao split do card de origem (desenho do Cardápio,
@@ -8,6 +8,7 @@
 // uso: node flow.mjs [largura]   (padrão: 390 e depois 1440)
 import { chromium } from 'playwright';
 import fs from 'node:fs';
+import { simularSupabase } from './supabase-simulado.mjs';
 
 const BASE = 'http://localhost:4173/smash-burguer/';
 const OUT = process.env.FLOW_OUT;
@@ -27,37 +28,14 @@ const browser = await chromium.launch();
 for (const w of widths) {
   console.log(`\n=== ${w}px ===`);
   const ctx = await browser.newContext({ viewport: { width: w, height: w === 390 ? 844 : 900 } });
-  await ctx.route('https://viacep.com.br/**', (r) => r.fulfill({ json: { logradouro: 'Rua Beira da Praia', bairro: 'Centro', localidade: 'Navegantes', uf: 'SC' } }));
+  const servidor = await simularSupabase(ctx);
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const snap = async (name) => { if (OUT) { fs.mkdirSync(OUT, { recursive: true }); await page.screenshot({ path: `${OUT}/flow-${name}-${w}.png` }); } };
   await page.goto(BASE + '#/');
   await page.evaluate(() => localStorage.clear());
-
-  // Preparação: criar a conta
-  console.log('Preparação');
-  await page.goto(BASE + '#/register');
-  await page.waitForLoadState('networkidle');
-  await page.fill('#firstName', 'Maria');
-  await page.fill('#lastName', 'Silva');
-  await page.fill('#email', 'maria@example.com');
-  await page.fill('#password', 'senha123');
-  await page.fill('#dateOfBirth', '1990-05-10');
-  await page.fill('#phone', '47999999999');
-  await page.fill('#CEP', '88370000');
-  await page.waitForTimeout(300);
-  await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
-  await page.waitForTimeout(150);
-  const regLoading = await page.evaluate(() => { const b = document.querySelector('.auth-form button[type=submit]'); return { busy: b.classList.contains('is-loading'), ariaBusy: b.getAttribute('aria-busy'), text: b.textContent.trim() }; });
-  check(regLoading.busy === true && regLoading.ariaBusy === null && regLoading.text === 'Criando conta…', 'botão de cadastro em loading "Criando conta…"', JSON.stringify(regLoading));
-  await page.waitForURL(/#\/login/, { timeout: 4000 }).catch(() => {});
-  await page.waitForTimeout(200);
-  const toastText = norm(await page.locator('.toast').first().textContent().catch(() => ''));
-  check(page.url().includes('#/login'), 'vai para #/login', page.url());
-  check(toastText.includes('Conta criada. Entre para continuar.'), 'toast "Conta criada. Entre para continuar."', toastText);
-  const account = await page.evaluate(() => JSON.parse(localStorage.getItem('smash-burger:account')));
-  check(account?.address?.street === 'Rua Beira da Praia' && account?.address?.state === 'SC', 'endereço do CEP guardado na conta', JSON.stringify(account?.address));
 
   // Pedido como visitante
   console.log('Pedido como visitante');
@@ -169,44 +147,15 @@ for (const w of widths) {
   await page.waitForURL(/#\/cart$/, { timeout: 3000 }).catch(() => {});
   await page.waitForTimeout(500);
   check(page.url().endsWith('#/cart'), 'o FAB leva ao carrinho', page.url().split('#')[1]);
-  const cart = await page.evaluate(() => ({ details: [...document.querySelectorAll('.cart-item__detail')].map((d) => d.textContent.trim()), total: document.querySelector('.order-summary__value').textContent, notice: document.querySelector('.cart-page__notice')?.textContent.trim() }));
+  const cart = await page.evaluate(() => ({ details: [...document.querySelectorAll('.cart-item__detail')].map((d) => d.textContent.trim()), total: document.querySelector('.order-summary__value').textContent, cta: [...document.querySelectorAll('.order-summary__cta a, .order-summary__cta button')].map((b) => b.textContent.trim()) }));
   check(cart.details.includes('Sem tomate') && cart.details.includes('+1 bacon'), 'item mostra "Sem tomate" e "+1 bacon"', cart.details.join(' | '));
   check(norm(cart.total) === 'R$ 29,49', 'total R$ 29,49', norm(cart.total));
-  check(cart.notice === 'Entre para finalizar seu pedido.', 'resumo diz "Entre para finalizar seu pedido."');
-  await snap('cart-visitante');
-  await page.getByRole('link', { name: 'Entrar e finalizar' }).click();
-  await page.waitForTimeout(500);
-  check(page.url().endsWith('#/login?redirect=/payment'), '"Entrar e finalizar" leva a #/login?redirect=/payment', page.url().split('#')[1]);
-
-  // Login
-  console.log('Login');
-  await page.fill('#email', 'maria@example.com');
-  await page.fill('#password', 'errada123');
-  const t0 = Date.now();
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await page.locator('[role=alert]', { hasText: 'E-mail ou senha incorretos.' }).waitFor({ timeout: 1500 }).catch(() => {});
-  const elapsed = Date.now() - t0;
-  // A região role="alert" fica sempre no DOM, junto do botão, e recebe a caixa (desenho da Conta, §5.3)
-  const banner = await page.evaluate(() => {
-    const regiao = document.querySelector('.auth-form__envio > .auth-form__anuncio');
-    const caixa = regiao?.querySelector('.auth-alert')?.getBoundingClientRect();
-    return {
-      alert: regiao?.getAttribute('role'),
-      atomic: regiao?.getAttribute('aria-atomic'),
-      text: regiao?.textContent.trim(),
-      antesDoBotao: regiao?.nextElementSibling?.matches('button[type=submit]'),
-      aVista: !!caixa && caixa.top >= 0 && caixa.bottom <= innerHeight,
-      busy: document.querySelector('.auth-form button[type=submit]').classList.contains('is-loading') ? 'true' : null,
-    };
-  });
-  check(banner.alert === 'alert' && banner.atomic === 'true' && banner.text === 'E-mail ou senha incorretos.' && elapsed <= 1500, 'senha errada: banner na região role="alert" em até 1,5 s', `${elapsed}ms`);
-  check(banner.antesDoBotao && banner.aVista, 'o banner fica logo acima do botão, à vista', JSON.stringify(banner));
-  check(banner.busy === null, 'o botão sai do loading');
-  await snap('login-erro');
-  await page.fill('#password', 'senha123');
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await page.waitForURL(/#\/payment/, { timeout: 3000 }).catch(() => {});
-  check(page.url().endsWith('#/payment'), 'senha correta vai para #/payment', page.url().split('#')[1]);
+  check(cart.cta.join() === 'Finalizar pedido', 'o resumo tem um botão só, "Finalizar pedido"', cart.cta.join(' | '));
+  await snap('cart');
+  check(servidor.chamadas.length === 0, 'até o carrinho, nenhuma chamada ao servidor', servidor.chamadas.join(' '));
+  await page.getByRole('link', { name: 'Finalizar pedido' }).click();
+  await page.waitForURL(/#\/payment$/, { timeout: 3000 }).catch(() => {});
+  check(page.url().endsWith('#/payment'), '"Finalizar pedido" leva direto ao pagamento, sem conta', page.url().split('#')[1]);
 
   // Pagamento
   console.log('Pagamento');
@@ -214,16 +163,37 @@ for (const w of widths) {
   const pay = await page.evaluate(() => ({ items: [...document.querySelectorAll('.order-summary__name')].map((n) => n.textContent.replace(/\s+/g, ' ').trim()), total: document.querySelector('.order-summary__value').textContent, disabled: [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Confirmar pedido'))?.getAttribute('aria-disabled'), describedby: [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Confirmar pedido'))?.getAttribute('aria-describedby') }));
   check(pay.items.some((i) => i.includes('Cheese Bacon')) && norm(pay.total) === 'R$ 29,49', 'resumo mostra o item e o total', `${pay.items} ${norm(pay.total)}`);
   check(pay.disabled === 'true' && pay.describedby === 'pagamento-ajuda', 'CTA com aria-disabled (no Tab) até escolher a forma de pagamento');
+  const exemplo = await page.evaluate(() => ({ aviso: document.querySelector('.payment-page__aviso')?.textContent.trim(), endereco: [...document.querySelectorAll('.payment-page__address span')].map((l) => l.textContent).join(', ') }));
+  check(exemplo.aviso === 'Esta loja é uma demonstração: nada será cobrado nem entregue. O pedido fica guardado por 7 dias e depois é apagado.', 'o aviso de demonstração', exemplo.aviso);
+  check(exemplo.endereco === 'Rua do Exemplo, 123, Centro, Navegantes/SC', 'o endereço é de exemplo', exemplo.endereco);
+  await page.getByLabel('Como podemos chamar você?').fill('Ana');
   await page.locator('label.payment-option', { hasText: 'PIX' }).click();
   const enabled = await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Confirmar pedido')).getAttribute('aria-disabled') === null);
   check(enabled, 'CTA habilita depois de escolher PIX');
   await snap('payment');
-  await page.getByRole('button', { name: /Confirmar pedido/ }).click();
-  await page.waitForTimeout(100);
+  // Duas confirmações seguidas depois de total_changed: o primeiro total é inventado aqui, e a resposta à
+  // segunda, com o total de verdade, é a conferência do próprio simulador
+  const cta = page.locator('.order-summary__cta button');
+  const items = [{ productId: 1, category: 'foods', name: 'Cheese Bacon', unitPrice: 31.49, quantity: 1, removedIngredients: ['Tomate'], additionals: [{ name: 'Bacon', price: 5.5, quantity: 1 }], observation: '' }];
+  servidor.resposta = { result: 'total_changed', items, total: 31.49 };
+  for (const total of ['R$ 31,49', 'R$ 29,49']) {
+    await cta.click();
+    await page.locator('.toast', { hasText: 'O total mudou para' }).filter({ hasText: total }).waitFor({ timeout: 3000 }).catch(() => {});
+    // O aviso anterior ainda está na tela durante a animação de saída
+    await page.waitForTimeout(400);
+    const novo = await page.evaluate(() => ({ cta: document.querySelector('.order-summary__cta button').textContent, resumo: document.querySelector('.order-summary__value').textContent, avisos: [...document.querySelectorAll('.toast__message')].map((t) => t.textContent) }));
+    check(norm(novo.cta) === `Confirmar pedido · ${total}` && norm(novo.resumo) === total && novo.avisos.length === 1 && norm(novo.avisos[0]) === `O total mudou para ${total}. Confira e confirme de novo.`, `total_changed: o resumo e o botão mostram ${total}, com um aviso só`, JSON.stringify(novo));
+  }
+  servidor.atraso = 500;
+  await cta.dblclick();
   const loading = await page.evaluate(() => { const b = document.querySelector('.order-summary__cta button'); return { busy: b?.classList.contains('is-loading'), ariaBusy: b?.getAttribute('aria-busy'), text: b?.textContent.trim() }; });
   check(loading.busy === true && loading.ariaBusy === null && loading.text === 'Enviando pedido…', 'CTA em loading "Enviando pedido…"', JSON.stringify(loading));
-  await page.waitForURL(/#\/confirmation/, { timeout: 3000 }).catch(() => {});
+  await page.waitForURL(/#\/confirmation/, { timeout: 5000 }).catch(() => {});
+  servidor.atraso = 0;
   await page.waitForTimeout(400);
+  const envios = servidor.chamadas.filter((c) => c.endsWith('/place_order')).length;
+  check(envios === 3 && servidor.pedidos.length === 1, 'dois cliques em confirmar mandam um envio só', `${envios} envios, ${servidor.pedidos.length} pedido(s)`);
+  check(servidor.pedidos[0]?.customer_name === 'Ana', 'o nome digitado vai no pedido', servidor.pedidos[0]?.customer_name);
 
   // Confirmação
   console.log('Confirmação');
@@ -234,34 +204,37 @@ for (const w of widths) {
   check(!conf.badge, 'o badge some (carrinho esvaziado)');
   await snap('confirmation');
 
-  // Conta: "Ver meus pedidos" chega à seção pela âncora (desenho da Conta, §13); em 390, ela fica a
-  // ~1300 px do topo do perfil
-  console.log('Conta');
+  await page.reload();
+  await page.locator('dl.confirmation-page__dados').waitFor({ timeout: 5000 }).catch(() => {});
+  const recarregada = await page.evaluate(() => ({ hash: location.hash, pedido: document.querySelector('dl.confirmation-page__dados dd')?.textContent.trim(), total: document.querySelector('.order-summary__value')?.textContent }));
+  check(recarregada.hash === '#/confirmation' && recarregada.pedido === '#1001' && norm(recarregada.total) === 'R$ 29,49', 'recarregar a confirmação mostra o mesmo pedido', JSON.stringify(recarregada));
+
+  console.log('Meus pedidos');
   await page.getByRole('link', { name: 'Ver meus pedidos' }).click();
-  await page.waitForURL(/#\/profile#seus-pedidos/, { timeout: 3000 }).catch(() => {});
-  await page.waitForTimeout(700);
-  const ancora = await page.evaluate(() => {
-    const h2 = document.getElementById('seus-pedidos').getBoundingClientRect();
-    return { hash: location.hash, top: Math.round(h2.top), altura: innerHeight };
-  });
-  check(ancora.hash === '#/profile#seus-pedidos' && ancora.top >= 0 && ancora.top < ancora.altura / 2, '"Ver meus pedidos" chega a "Seus pedidos", no alto da tela', JSON.stringify(ancora));
+  await page.waitForURL(/#\/orders$/, { timeout: 3000 }).catch(() => {});
+  await page.locator('.order-card').first().waitFor({ timeout: 3000 }).catch(() => {});
+  check(page.url().endsWith('#/orders') && await pill(page, 'Pedidos').getAttribute('aria-current') === 'page', '"Ver meus pedidos" leva a #/orders, com Pedidos atual na pílula', page.url().split('#')[1]);
   // O total na linha do número; data, contagem e status em parágrafos, sem "·" (desenho da Conta, §5.8)
-  const prof = await page.evaluate(() => ({
-    orders: [...document.querySelectorAll('.profile-order__number')].map((n) => n.textContent.trim()),
-    total: document.querySelector('.profile-order__total')?.textContent,
-    meta: [...document.querySelectorAll('.profile-order__meta > p')].map((p) => p.textContent.trim()),
+  const lista = () => page.evaluate(() => ({
+    orders: [...document.querySelectorAll('.order-card__number')].map((n) => n.textContent.trim()),
+    total: document.querySelector('.order-card__total')?.textContent,
+    meta: [...document.querySelectorAll('.order-card__meta > p')].map((p) => p.textContent.trim()),
   }));
-  check(prof.orders[0] === 'Pedido #1001' && norm(prof.total) === 'R$ 29,49', '"Seus pedidos" lista o #1001 com o total certo', `${prof.orders} ${norm(prof.total)}`);
-  check(prof.meta.length === 3 && prof.meta[1] === '1 item' && prof.meta[2] === 'Recebido' && !prof.meta.join('').includes('·'), 'a linha do pedido: data, "1 item" e "Recebido", sem "·"', prof.meta.join(' | '));
-  await snap('perfil-pedidos');
-  await page.getByRole('button', { name: 'Sair' }).click();
-  await page.waitForTimeout(300);
-  await page.fill('#email', 'maria@example.com');
-  await page.fill('#password', 'senha123');
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await page.waitForTimeout(1500);
-  const relogged = await page.evaluate(() => ({ url: location.hash, link: [...document.querySelectorAll('.m3-pilula__item')].map((a) => a.textContent.trim()).join(',') }));
-  check(relogged.url === '#/' && relogged.link.includes('Perfil'), 'sair e entrar de novo funciona', JSON.stringify(relogged));
+  const meus = await lista();
+  check(meus.orders.join() === 'Pedido #1001' && norm(meus.total) === 'R$ 29,49', '"Meus pedidos" lista só o #1001, com o total certo', `${meus.orders} ${norm(meus.total)}`);
+  check(meus.meta.length === 3 && meus.meta[1] === '1 item' && meus.meta[2] === 'Recebido' && !meus.meta.join('').includes('·'), 'a linha do pedido: data, "1 item" e "Recebido", sem "·"', meus.meta.join(' | '));
+  await snap('meus-pedidos');
+  servidor.pedidos[0].status = 'preparing';
+  await page.getByRole('button', { name: 'Atualizar' }).click();
+  await page.locator('.m3-status', { hasText: 'Em preparo' }).waitFor({ timeout: 3000 }).catch(() => {});
+  check((await lista()).meta[2] === 'Em preparo', '"Atualizar" traz o andamento novo');
+  for (const antigo of ['#/login', '#/register?redirect=/payment', '#/profile#seus-pedidos']) {
+    await page.goto(BASE + '#/menu');
+    await page.locator('.menu-page').waitFor({ timeout: 3000 }).catch(() => {});
+    await page.goto(BASE + antigo);
+    await page.locator('.orders-page').waitFor({ timeout: 3000 }).catch(() => {});
+    check(page.url().endsWith('#/orders') && (await lista()).orders.length === 1, `o endereço antigo ${antigo} leva a "Meus pedidos"`, page.url().split('#').slice(1).join('#'));
+  }
 
   // Quantidade e remoção: a bebida entra pela lista segmentada da Home (SPEC-material §13.4)
   console.log('Quantidade e remoção');
@@ -274,12 +247,12 @@ for (const w of widths) {
   await page.locator('dialog[open] .dialog__footer button').click();
   await page.waitForTimeout(400);
   // Retorno do BaseButton tonal da lista (o M3ItemLista): a mesma face "Adicionado" do split
-  const lista = await page.evaluate(() => {
+  const retorno = await page.evaluate(() => {
     const btn = document.activeElement;
     const verso = btn.querySelector?.('.btn__face--verso');
     return { focus: btn.getAttribute('aria-label'), item: !!btn.closest('.m3-item'), adicionado: btn.dataset.adicionado, verso: verso && { texto: verso.textContent.trim(), opacidade: getComputedStyle(verso).opacity } };
   });
-  check(lista.focus === 'Adicionar Coca Cola Lata' && lista.item && lista.adicionado === 'true' && lista.verso?.texto === 'Adicionado' && lista.verso.opacidade === '1', 'na lista da Home, o foco volta ao "Adicionar" com o retorno "Adicionado"', JSON.stringify(lista));
+  check(retorno.focus === 'Adicionar Coca Cola Lata' && retorno.item && retorno.adicionado === 'true' && retorno.verso?.texto === 'Adicionado' && retorno.verso.opacidade === '1', 'na lista da Home, o foco volta ao "Adicionar" com o retorno "Adicionado"', JSON.stringify(retorno));
   const three = await fabState(page);
   check(three.badge === '3' && three.label === 'Carrinho, 3 itens', 'bebida com quantidade 3: badge "3" e "Carrinho, 3 itens"', JSON.stringify(three));
   await fab(page).click();
@@ -304,9 +277,14 @@ for (const w of widths) {
   console.log('Rotas');
   const ctx2 = await browser.newContext({ viewport: { width: w, height: 900 } });
   const p2 = await ctx2.newPage();
+  const vazio = await simularSupabase(ctx2);
   await p2.goto(BASE + '#/payment');
   await p2.waitForTimeout(500);
-  check(p2.url().endsWith('#/login?redirect=/payment'), '#/payment sem sessão leva a #/login?redirect=/payment', p2.url().split('#')[1]);
+  check(p2.url().endsWith('#/cart') && norm(await p2.locator('.toast').first().textContent().catch(() => '')).includes('Seu carrinho está vazio.'), '#/payment com o carrinho vazio leva a #/cart, com o aviso', p2.url().split('#')[1]);
+  await p2.goto(BASE + '#/orders');
+  await p2.locator('.orders-page .empty-state').waitFor({ timeout: 3000 }).catch(() => {});
+  const nunca = norm(await p2.locator('.orders-page .empty-state__title').textContent().catch(() => ''));
+  check(nunca === 'Nenhum pedido por aqui' && vazio.chamadas.length === 0, 'quem nunca pediu vê a lista vazia, sem chamar o servidor', `${nunca} ${vazio.chamadas.join(' ')}`);
   await p2.goto(BASE + '#/confirmation');
   await p2.waitForTimeout(500);
   check(p2.url().endsWith('#/menu'), '#/confirmation sem pedido leva a #/menu', p2.url().split('#')[1]);
@@ -320,7 +298,7 @@ for (const w of widths) {
   check(yMenu > 0 && yCart === 0, 'de #/menu rolado até o fim para #/cart abre com scrollY === 0', `menu=${yMenu} cart=${yCart}`);
   await ctx2.close();
 
-  check(errors.length === 0, 'nenhum erro de página', errors.join(' | '));
+  check(errors.length === 0, 'nenhum erro de página nem de CSP no console', errors.join(' | '));
   await ctx.close();
 }
 await browser.close();
