@@ -1,16 +1,16 @@
 /*
- * Verifica se um email é fornecido e se segue o formato esperado.
+ * Verifica se um e-mail é fornecido e se segue o formato esperado.
  *
  * @param {string} email - email para ser validado
  * @returns {object} - objeto com isValid e uma mensagem de erro se aplicável.
  */
 export const validateEmail = (email) => {
-  if (!email) return { isValid: false, message: "O email é obrigatório" };
+  if (!email) return { isValid: false, message: "O e-mail é obrigatório" };
   // Aceita "+" e "%" antes do @ (como em nome+loja@example.com) e domínios de topo longos
   const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
   return {
     isValid: emailRegex.test(email),
-    message: emailRegex.test(email) ? "" : "Email inválido",
+    message: emailRegex.test(email) ? "" : "E-mail inválido. Use o formato voce@exemplo.com",
   };
 };
 
@@ -159,6 +159,9 @@ export const validateCEPFormat = (cep) => {
   return { isValid: true, message: "" };
 };
 
+// Sem um limite, um ViaCEP que não responde deixava o envio do cadastro esperando para sempre
+const CEP_TIMEOUT_MS = 8000;
+
 /**
  * Valida o CEP, realizando requisição à API ViaCEP para buscar o endereço correspondente.
  *
@@ -180,8 +183,10 @@ export const validateCEP = async (cep) => {
   }
 
   // Busca o CEP (endereço) na API ViaCEP
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CEP_TIMEOUT_MS);
   try {
-    const response = await fetch(`https://viacep.com.br/ws/${cleanCEP}/json/`);
+    const response = await fetch(`https://viacep.com.br/ws/${cleanCEP}/json/`, { signal: controller.signal });
     const data = await response.json();
 
     if (data.erro) {
@@ -209,5 +214,7 @@ export const validateCEP = async (cep) => {
       message: "Não foi possível consultar o CEP agora. Tente de novo.",
       address: null,
     };
+  } finally {
+    clearTimeout(timer);
   }
 };

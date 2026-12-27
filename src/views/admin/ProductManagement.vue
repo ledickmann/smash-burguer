@@ -15,11 +15,12 @@
       :options="CATEGORY_FILTERS"
     />
 
-    <!-- Busca da barra do painel (?q=): o resultado é anunciado a leitores de tela -->
-    <p v-if="query" class="admin-page__search-result" role="status">
-      {{ searchSummary }}
-      <button type="button" class="link-inline" @click="clearSearch">Limpar busca</button>
-    </p>
+    <!-- Busca da barra do painel (?q=): a região existe antes da mensagem (vazia sem busca), para o
+         leitor de tela anunciar o resultado; o "Limpar busca" fica fora dela -->
+    <div class="admin-page__busca">
+      <p class="admin-page__search-result" role="status" aria-atomic="true">{{ query ? searchSummary : "" }}</p>
+      <BaseButton v-if="query" variant="ghost" size="sm" @click="clearSearch">Limpar busca</BaseButton>
+    </div>
 
     <EmptyState
       v-if="query && !filteredProducts.length"
@@ -28,10 +29,17 @@
       text="Confira o texto da busca ou escolha outra categoria."
     />
 
-    <ul v-else class="products-list" role="list">
+    <!-- Categoria esvaziada pelo painel, sem busca: o aviso de vazio do Cardápio, dentro de uma região
+         que existe sempre, para ser anunciado depois da escolha da categoria. O vazio da busca fica
+         fora: a linha da busca já diz "0 produtos" (desenho dos componentes base, §5.3) -->
+    <div role="status" aria-atomic="true">
+      <EmptyState v-if="!query && !filteredProducts.length" icon="utensils" :title="TEXTOS.vazio" />
+    </div>
+
+    <ul v-if="filteredProducts.length" class="products-list" role="list">
       <li v-for="product in filteredProducts" :key="`${product.category}-${product.id}`">
-        <ProductCard :product="product" variant="admin" :heading-level="2">
-          <template #actions>
+        <M3CartaoProduto :produto="product" :nivel-titulo="2">
+          <template #acoes>
             <BaseButton variant="secondary" size="sm" @click="openEditModal(product)">
               Editar
             </BaseButton>
@@ -44,7 +52,7 @@
               Excluir
             </BaseButton>
           </template>
-        </ProductCard>
+        </M3CartaoProduto>
       </li>
     </ul>
 
@@ -67,20 +75,23 @@
       @cancel="showAddModal = false"
     />
 
+    <!-- Confirmação destrutiva: alertdialog com a descrição ligada e o foco no "Cancelar" -->
     <BaseDialog
       :open="Boolean(productToDelete)"
       title="Excluir produto?"
       title-id="excluir-produto-titulo"
       max-width="480px"
+      role="alertdialog"
+      aria-describedby="excluir-produto-texto"
       @close="productToDelete = null"
     >
-      <p>
+      <p id="excluir-produto-texto" class="product-delete__text">
         “{{ productToDelete?.name }}” sai do cardápio salvo neste navegador. Para trazê-lo de
         volta, use Configurações › Restaurar cardápio original.
       </p>
       <template #footer>
         <div class="product-delete__actions">
-          <BaseButton variant="secondary" @click="productToDelete = null">Cancelar</BaseButton>
+          <BaseButton variant="secondary" autofocus @click="productToDelete = null">Cancelar</BaseButton>
           <BaseButton variant="danger" icon-start="trash-can" @click="confirmDelete">
             Excluir produto
           </BaseButton>
@@ -96,11 +107,12 @@ import { useRoute, useRouter } from "vue-router";
 import { CATEGORIES, useProductsStore } from "@/stores/products.js";
 import { useToastStore } from "@/stores/toast";
 import { matchesSearch, searchQueryOf } from "@/utils/search";
+import { TEXTOS } from "@/utils/textosLoja";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import FormGroup from "@/components/FormGroup.vue";
-import ProductCard from "@/components/ProductCard.vue";
+import M3CartaoProduto from "@/components/admin/M3CartaoProduto.vue";
 import ModalProducts from "@/components/admin/ModalProducts.vue";
 
 const CATEGORY_FILTERS = [

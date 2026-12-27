@@ -17,7 +17,9 @@ console.log('=== §5.4 seções do modal');
   const page = await ctx.newPage();
   await go(page, '#/menu');
   for (const [tab, name, expected] of [[null, 'Cheese Bacon', true], [null, 'Batata Frita', false], ['Sobremesas', 'Sorvete de Pote', true], ['Bebidas', 'Coca Cola Lata', false]]) {
-    if (tab) await page.getByRole('button', { name: tab, exact: true }).click();
+    // As categorias são rádios nativos escondidos (desenho do Cardápio, §5.2): o rótulo fica por cima,
+    // e o force clica no ponto (o label) e confere que o rádio ficou marcado
+    if (tab) await page.getByRole('radio', { name: tab, exact: true }).check({ force: true });
     await page.getByRole('button', { name: `Adicionar ${name}` }).click();
     await page.waitForTimeout(450);
     const s = await page.evaluate(() => ({ ing: !!document.querySelector('dialog[open] #ingredientes-titulo, dialog[open] .ingredients-list'), add: !!document.querySelector('dialog[open] .additionals-list'), qty: !!document.querySelector('dialog[open] #quantidade-titulo') }));
@@ -26,8 +28,6 @@ console.log('=== §5.4 seções do modal');
     await page.keyboard.press('Escape');
     await page.waitForTimeout(250);
   }
-  // Batata sem adicionais: o item entra no carrinho limpo
-  await page.getByRole('button', { name: 'Destaques', exact: true }).click().catch(() => {});
   await ctx.close();
 }
 
@@ -39,52 +39,28 @@ for (const reduce of [true, false]) {
   await go(page, '#/menu');
   const props = await page.evaluate(() => {
     const out = {};
-    for (const sel of ['.btn', '.navbar__link', '.category-tabs .btn', '.product-card', '.add-btn__inner', 'a']) {
+    for (const sel of ['.btn', '.m3-pilula__item', '.category-tabs__opcao', '.m3-cartao', '.m3-dividido__frente', 'a']) {
       const el = document.querySelector(sel); if (!el) continue;
       const s = getComputedStyle(el); out[sel] = `${s.transitionProperty} ${s.transitionDuration}`;
     }
     return out;
   });
-  await page.getByRole('button', { name: 'Menu principal' }).click();
-  await page.waitForTimeout(30);
-  const menu = await page.evaluate(() => { const m = document.querySelector('#menu-principal'); const s = getComputedStyle(m); return `${s.animationName.replace(/-[0-9a-f]{8}$/, '')} ${s.animationDuration}`; });
-  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Adicionar Cheese Bacon' }).click();
   await page.waitForTimeout(30);
-  const dlg = await page.evaluate(() => { const d = document.querySelector('dialog[open]'); const s = getComputedStyle(d); const b = getComputedStyle(d, '::backdrop'); const n = (x) => x.replace(/-[0-9a-f]{8}$/, ''); return { dialog: `${n(s.animationName)} ${s.animationDuration}`, backdrop: `${n(b.animationName)} ${b.animationDuration}` }; });
+  const dlg = await page.evaluate(() => { const d = document.querySelector('dialog[open]'); const s = getComputedStyle(d); const b = getComputedStyle(d, '::backdrop'); const n = (x) => x.replace(/-[0-9a-f]{8}$/, ''); const raiz = getComputedStyle(document.documentElement); const seg = (t) => { const v = raiz.getPropertyValue(t).trim(); return `${v.endsWith("ms") ? parseFloat(v) / 1000 : parseFloat(v)}s`; }; return { dialog: `${n(s.animationName)} ${s.animationDuration}`, backdrop: `${n(b.animationName)} ${b.animationDuration}`, slow: seg('--dur-slow'), base: seg('--dur-base'), fast: seg('--dur-fast') }; });
   await page.keyboard.press('Escape');
   if (reduce) {
     const bad = Object.entries(props).filter(([, v]) => !/^opacity 0\.15s$|^(opacity, )*opacity 0\.15s(, 0\.15s)*$/.test(v) && !/^opacity 0\.15s/.test(v));
     check(bad.length === 0, 'reduzido: transições só de opacity em 150ms (botões, links, cards)', JSON.stringify(props));
-    check(menu === 'navbar-menu-fade 0.15s', 'reduzido: menu mobile só com opacidade em 150ms', menu);
-    check(dlg.dialog === 'dialog-fade 0.15s' && dlg.backdrop === 'dialog-fade 0.15s', 'reduzido: sheet e fundo do diálogo com opacidade em 150ms', JSON.stringify(dlg));
+    check(dlg.dialog === `dialog-fade ${dlg.fast}` && dlg.backdrop === `dialog-fade ${dlg.fast}`, 'reduzido: sheet e fundo do diálogo com opacidade em --dur-fast', JSON.stringify(dlg));
   } else {
-    check(menu === 'navbar-menu-in 0.24s', 'normal: o menu mantém translateY + opacidade em 240ms', menu);
-    check(dlg.dialog === 'dialog-sheet-in 0.4s' && dlg.backdrop === 'dialog-fade 0.24s', 'normal: sheet em 400ms e fundo em 240ms, como antes', JSON.stringify(dlg));
+    check(dlg.dialog === `dialog-sheet-in ${dlg.slow}` && dlg.backdrop === `dialog-fade ${dlg.base}`, 'normal: sheet em --dur-slow e fundo em --dur-base', JSON.stringify(dlg));
     check(!/color/.test(JSON.stringify(props)), 'normal: nenhuma transição de cor', JSON.stringify(props));
   }
   await ctx.close();
 }
 
-// 3. Menu mobile aberto e a tela passa de md: fecha e devolve a rolagem
-console.log('=== §5.1 menu ao cruzar md');
-{
-  const ctx = await browser.newContext({ viewport: { width: 700, height: 900 } });
-  const page = await ctx.newPage();
-  await go(page, '#/');
-  await page.getByRole('button', { name: 'Menu principal' }).click();
-  await page.waitForTimeout(200);
-  const before = await page.evaluate(() => getComputedStyle(document.body).overflow + '|' + getComputedStyle(document.documentElement).overflow);
-  await page.setViewportSize({ width: 1024, height: 900 });
-  await page.waitForTimeout(300);
-  const after = await page.evaluate(() => ({ overflow: getComputedStyle(document.body).overflow + '|' + getComputedStyle(document.documentElement).overflow, scroll: (window.scrollTo(0, 600), window.scrollY) }));
-  await page.setViewportSize({ width: 700, height: 900 });
-  await page.waitForTimeout(200);
-  const expanded = await page.getByRole('button', { name: 'Menu principal' }).getAttribute('aria-expanded');
-  check(/hidden/.test(before) && !/hidden/.test(after.overflow) && after.scroll > 0 && expanded === 'false', 'ao passar de md o menu fecha e a rolagem volta', `antes=${before} depois=${after.overflow} scrollY=${after.scroll} expanded=${expanded}`);
-  await ctx.close();
-}
-
+// 3. O menu mobile da Brasa saiu (SPEC-material §5.1): a toolbar do M3 não tem menu nem trava a rolagem
 // 4. Guard genérico: /profile sem sessão vai para /login, com o redirect de volta para o perfil
 console.log('=== §10.6 guard do perfil');
 {
@@ -104,9 +80,10 @@ console.log('=== §5.7 / §8 / §2.5');
   await seed(ctx, { 'smash-burger:session': SESSION, 'smash-burger:account': USER });
   const page = await ctx.newPage();
   await go(page, '#/confirmation');
-  const pad = await page.evaluate(() => getComputedStyle(document.querySelector('.confirmation-page__card')).padding);
+  // Desenho do Carrinho, §5.9: a faixa de estado tem padding --space-5 (24px), e o card de 32 saiu
+  const pad = await page.evaluate(() => getComputedStyle(document.querySelector('.confirmation-page__status')).padding);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  check(pad === '32px', 'confirmação em 390: padding --space-6 (32px)', `${pad}, overflow=${overflow}`);
+  check(pad === '24px' && overflow === 0, 'confirmação em 390: faixa com padding --space-5 (24px), sem rolagem lateral', `${pad}, overflow=${overflow}`);
   await page.screenshot({ path: './shots/lacunas/confirmacao-390.png', fullPage: true });
   await ctx.close();
 }

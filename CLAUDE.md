@@ -5,7 +5,7 @@ Converse com o usuário em português. Commits também em português, no formato
 ## Projeto
 
 - Vue 3.5, Vite 6, Pinia 3 com `pinia-plugin-persistedstate`, vue-router 4 com hash history e base `/smash-burguer/`, SCSS (Sass) e Vitest 4.
-- Publicado no GitHub Pages em `https://ldickmann.github.io/smash-burguer/`, o endereço que o job de deploy informa. O workflow `.github/workflows/deploy.yml` roda a cada push na `main`.
+- Publicado no GitHub Pages em `https://ledickmann.github.io/smash-burguer/`, o endereço que o job de deploy informa. O workflow `.github/workflows/deploy.yml` roda a cada push na `main`.
 - Repaginação "Brasa" (out/2026, PRs #21 e #22):
   - `SPEC.md` é a especificação;
   - `AUDIT.md` traz os achados, com IDs como `[FLX-09]`.
@@ -18,13 +18,14 @@ O projeto usa Yarn 3.8.7, fixado com o hash sha512 em `packageManager` no `packa
 export COREPACK_NPM_REGISTRY=https://registry.npmjs.org
 corepack yarn@3.8.7 install --immutable
 corepack yarn@3.8.7 build
-npx vitest run                             # 239 testes
+npx vitest run                             # 877 testes
 npx eslint .                               # deve dar 0 erros
 corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/smash-burguer/ (em background)
 ```
 
 - **Preview:** o servidor cai quando o container hiberna; suba de novo antes de testes no navegador.
 - **Rede:** o container não acessa `*.github.io`. Para ver o deploy, use a API ou as ferramentas do GitHub (Actions).
+- **Worktrees:** o Vitest e o ESLint ignoram `.claude/worktrees/`. Rode os testes de um worktree dentro da pasta dele, que usa a config e o alias `@` do próprio branch.
 
 ## Git e deploy
 
@@ -68,8 +69,8 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
 
 ## Convenções do código (SPEC)
 
-- **Tokens:** cores, espaços, raios, sombras, z-index e durações saem só dos tokens de `src/assets/styles/base/_tokens.scss`. Exceções: as cores das camadas em `BurgerStack.vue` e a assinatura de autoria (abaixo).
-- **Breakpoints e mixins:** mobile-first, em `base/_breakpoints.scss` (`up()`, `below()`, `hover-capable`, `motion-ok`, `motion-reduced`).
+- **Tokens:** cores, espaços, raios, sombras, z-index e durações saem só dos tokens de `src/assets/styles/base/_tokens.scss`. Exceções: as cores das camadas em `BurgerStack.vue`, a assinatura de autoria e os `_tokens.scss` das direções visuais (seções abaixo).
+- **Breakpoints e mixins:** mobile-first, em `base/_breakpoints.scss` (`up()`, `below()`, `hover-capable`, `motion-ok`, `motion-reduced`). Os mixins do M3 (`tipo()`, `camada-de-estado` e outros) ficam em `base/_m3.scss`, fora do `main.scss`: a parcial faz `@use "@/assets/styles/base/m3" as *`.
 - **Estilos:** cada componente faz `@use` da própria parcial dentro de `<style scoped>`. O `main.scss` importa só a base.
 - **Animações:**
   - só `transform` e `opacity`;
@@ -78,14 +79,29 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
 - **CSP:** fica numa `<meta>` do `index.html`, porque o GitHub Pages não aceita cabeçalhos. Recurso novo de outra origem (script, `fetch`, imagem ou fonte) precisa entrar nela. O `'unsafe-inline'` de `style-src` fica: o Font Awesome e o servidor de desenvolvimento do Vite injetam `<style>`. No `yarn dev`, o Vite e o devtools põem scripts antes da `<meta>`; a ordem que vale é a do `dist/index.html`.
 - **`console.log`:** o build descarta as chamadas cujo valor não é usado (`esbuild.pure` no `vite.config.js`). Numa arrow function de expressão, como `(x) => console.log(x)`, use chaves; o `eslint .` acusa esse caso (`no-restricted-syntax`).
 - **Proibidos:** `!important`, `outline: none`, `transition: all`, hex ou rgba fora dos tokens, e `toFixed`. Preço sempre via `formatPrice`. As buscas da §13.2 do SPEC devem continuar com 0 resultados.
-- **Componentes base:** ficam em `src/components/ui/` (`BaseButton`, `BaseDialog`, `QuantityStepper`, `CategoryTabs`, `AppToast`, `EmptyState`).
-- **Assinatura de autoria:** `src/components/AssinaturaEncaixe.vue`, no `MainLayout`, logo depois do `<TheFooter>`, com `tom="escuro"`.
-  - É cópia exata de um bloco com sha256 `3a9f9cc494d415f3a30c34519336b53b1db8c16955b89d09ddd22043543749fd`: não edite nem formate o arquivo. Se o CSS do projeto vazar para a faixa, corrija a regra do projeto.
+- **Componentes base:** ficam em `src/components/ui/` (`BaseButton`, `BaseDialog`, `QuantityStepper`, `CategoryTabs`, `AppToast`, `EmptyState`), com os primitivos do M3 copiados da Home (`M3Foto`, `M3BotaoDividido`, `M3FolhaIngredientes`, `M3ItemLista`, `M3ItemSegmentado`) e o `M3RotuloStatus` (rótulo de status do perfil e do painel, etapa 9). O `BaseButton` desenha o M3 (filled, tonal, texto e perigo, o botão de ícone pela `variant`, o carregando e o desabilitado); a prop `pressed` e o `.btn--legado` saíram na etapa 10. O `AppToast` é o snackbar do M3, no pé, e absorve a reserva do foco das páginas; com um diálogo aberto, a store dos avisos segura o tempo e os avisos novos (`segurar()` e `soltar()`, chamados pelo `BaseDialog`).
+- **Assinatura de autoria:** `src/components/AssinaturaEncaixe.vue`, no `MainLayout`, logo depois do `<M3Rodape>`, com `tom="escuro"`.
+  - É cópia exata de um bloco com sha256 `b5c90d483ffc2f16197a34dc0be1c4cad99dcf8fa336345a0b83bd7f4664cb37`: não edite nem formate o arquivo. Se o CSS do projeto vazar para a faixa, corrija a regra do projeto.
   - Fica fora das convenções acima (`<style>` global, cores em hex, `!important`, animação própria e link de 40 px de altura). A §1.1 e a §13.2 do SPEC e o `axe-scan.mjs` já a excluem.
 - **Textos:** em português. A marca se escreve sempre "Smash Burger".
 - **Chaves de localStorage:** `smash-burger:cart:v1`, `smash-burger:session`, `smash-burger:account`, `smash-burger:admin-session` (sessão do painel), `smash-burger:catalog` (cardápio editado no painel) e `smash-burger:admin-orders` (pedidos do painel). O cadastro do admin criado à mão continua em `admin`. Todo estado persistido é conferido ao carregar (`afterHydrate`, com as funções de `src/utils/storedState.js`): o que vem do localStorage é editável no navegador.
 - **Senhas:** só por `hashPassword`/`verifyPassword` (`src/utils/password.js`, PBKDF2-SHA256 do WebCrypto). Não grave senha em texto, nem na sessão.
 - **Dependências novas:** pergunte ao usuário antes de adicionar.
+
+## Direções visuais (exploração, só no `yarn dev`)
+
+- **Onde:** `#/direcoes` (índice com uma ficha por estilo) e `#/direcoes/<estilo>` (`material`, `esqueumorfismo`, `neumorfismo`; 3D, flat, minimalismo e dark mode saíram em 21/11/2026 e ficam no histórico do Git). A Brasa saiu da exploração na rodada 2 (`#/direcoes/brasa` cai no NotFound); a Home de produção continua em `#/`. Código em `src/direcoes/`; pesquisa em `docs/direcoes/PESQUISA.md` e `docs/direcoes/pesquisa/`; desenhos das Homes em `docs/direcoes/desenho/<estilo>.md` e `.json`.
+- **Escolha e acervo (21/11/2026):** o Material 3 Expressive foi escolhido para o sistema inteiro, com o SPEC em `docs/direcoes/SPEC-material.md`. O esqueumorfismo e o neumorfismo ficam como mockups, no acervo de ideias de UI/UX: não os apague nem os leve à produção. O índice mostra a situação de cada um (campo `situacao` de `src/direcoes/direcoes.js`).
+- **Cada estilo é dono da própria pasta** (`src/direcoes/estilos/<estilo>/`): `Home<Estilo>.vue` só compõe (até 100 linhas), as seções ficam em `secoes/` (raiz `<section data-secao aria-labelledby>`), as peças em `componentes/`, as parciais em `scss/`, e `ficha.js`, `contraste.js` e `textos.js` (microcopy marcada `// provisório`) são puros. `fichas.js` e `contraste.js` da raiz só agregam.
+  - `compartilhado/` é só lógica, sem visual: `MolduraDirecao` (sem estilo próprio), `usePersonalizar`, `useCartaoProduto` (com `atributosAdicionar`), `useCardapio`, `dados.js` e os outros composables.
+  - O teste `src/__tests__/direcoes-isolamento.test.js` garante as fronteiras; cada estilo tem o teste de contrato da Home na própria `__tests__/`.
+  - A produção recebe cópias: o `src/__tests__/producao-isolamento.test.js` reprova qualquer import de `src/direcoes/` fora dela (inclusive `<style src>`), salvo o `@/direcoes/rotas` no `src/router/index.js`. Os textos da loja ficam em `src/utils/textosLoja.js`.
+- **Fora do build:** as rotas ficam dentro do ramo `import.meta.env.DEV` de `src/direcoes/rotas.js`; com a lista fora do ramo, o build gerava os chunks. Depois de mexer nelas, rode o build e confira que o `dist/` não tem `direcoes` nem as fontes do acervo (Archivo, Bebas, Courier Prime e Nunito).
+- **Tokens:** cada estilo redefine todos os tokens do projeto em `:root[data-direcao="<estilo>"]` (o modal Personalizar e o aviso continuam os reais) e tem os próprios, com prefixo (`--m3-*`, `--esq-*`, `--neu-*`).
+  - Os `_tokens.scss` são importados pelo `<script>`, não no `<style scoped>`, que reescreveria o `:root`.
+  - São os únicos arquivos da exploração com hex, rgba e durações (exceção na §13.2 do SPEC).
+- **Fontes:** a Roboto é `dependencies` e entra pelo `src/main.js` (SPEC-material, decisão b). Archivo, Bebas Neue, Courier Prime e Nunito são `devDependencies`, só do acervo, importadas onde ele as usa: a Archivo no `DirecoesIndice.vue` e no `SeletorDirecao.vue`, a Bebas no `HomeEsqueumorfismo.vue` e no índice, e a Courier Prime e a Nunito nas Homes delas e no índice.
+- **Capturas:** `?captura=1` esconde o alternador. O botão do Vue DevTools aparece no `yarn dev`; remova-o antes de capturar.
 
 ## Verificação
 

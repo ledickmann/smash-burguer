@@ -2,7 +2,7 @@
   <section class="admin-settings">
     <h1 class="admin-page__title admin-settings__title">Configurações</h1>
 
-    <AdminCard title="Dados do painel">
+    <AdminCard title="Dados do painel" class="admin-settings__card">
       <p class="admin-settings__text">
         Os produtos criados, editados ou excluídos e o status dos pedidos ficam salvos neste
         navegador. Restaurar volta aos dados publicados com o site.
@@ -19,17 +19,20 @@
       </template>
     </AdminCard>
 
+    <!-- Confirmação destrutiva: alertdialog com a descrição ligada e o foco no "Cancelar" -->
     <BaseDialog
       :open="Boolean(pending)"
       :title="pending ? RESETS[pending].title : ''"
       title-id="restaurar-titulo"
       max-width="480px"
+      role="alertdialog"
+      aria-describedby="restaurar-texto"
       @close="pending = null"
     >
-      <p v-if="pending">{{ RESETS[pending].text }}</p>
+      <p v-if="pending" id="restaurar-texto" class="admin-settings__dialog-text">{{ RESETS[pending].text }}</p>
       <template #footer>
-        <div class="admin-settings__actions">
-          <BaseButton variant="secondary" @click="pending = null">Cancelar</BaseButton>
+        <div class="admin-settings__actions admin-settings__actions--fim">
+          <BaseButton variant="secondary" autofocus @click="pending = null">Cancelar</BaseButton>
           <BaseButton variant="danger" icon-start="rotate-left" @click="confirmReset">Restaurar</BaseButton>
         </div>
       </template>

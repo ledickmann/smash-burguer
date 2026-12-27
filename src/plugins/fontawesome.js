@@ -36,8 +36,14 @@ import {
   faArrowRight,
   faChevronLeft,
   faChevronRight,
+  faHouse,
+  faChevronDown,
+  faChevronUp,
+  faArrowUpRightFromSquare,
+  faEye,
+  faEyeSlash,
 } from '@fortawesome/free-solid-svg-icons';
-import { faEnvelope } from '@fortawesome/free-regular-svg-icons';
+import { faClock, faEnvelope } from '@fortawesome/free-regular-svg-icons';
 import { faFacebookF, faInstagram } from '@fortawesome/free-brands-svg-icons';
 
 library.add(
@@ -76,7 +82,15 @@ library.add(
   faMoneyBill,
   faArrowRight,
   faChevronLeft,
-  faChevronRight
+  faChevronRight,
+  // Ícones da Home do M3 (SPEC-material, decisão c): usados por nome nas cópias de produção
+  faHouse,
+  faChevronDown,
+  faChevronUp,
+  faArrowUpRightFromSquare,
+  faEye,
+  faEyeSlash,
+  faClock
 );
 
 export { FontAwesomeIcon };

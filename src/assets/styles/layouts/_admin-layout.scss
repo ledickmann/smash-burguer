@@ -1,51 +1,117 @@
-// AdminLayout (SPEC §5.11): mesmos tokens da loja, densidade maior.
+// AdminLayout (desenho do admin, §3, §4.6 e §5.1): uma superfície só na moldura. Abaixo de lg, o
+// cabeçalho grudado e a gaveta modal sobre o scrim; a partir de lg, a grade com a coluna fixa à
+// esquerda, na altura toda, e o cabeçalho e o main à direita. A ordem do DOM não muda.
+@use "sass:list";
 @use "../base/breakpoints" as *;
+@use "../base/m3" as *;
 
 .admin-layout {
   min-height: 100dvh;
-  background: var(--color-surface-sunken);
+  background: var(--m3-surface);
+  color: var(--m3-on-surface);
+
+  @include up(lg) {
+    display: grid;
+    grid-template-columns: var(--m3-navegacao-largura) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
 }
 
+// Grudado em todas as larguras: a busca, os atalhos, o avatar e o "Alternar menu" moram nele. O
+// scroll-padding-top global (_reset.scss) já desconta os 64 px
 .admin-header {
-  position: fixed;
+  position: sticky;
   top: 0;
-  right: 0;
-  left: 0;
   z-index: var(--z-navbar);
   height: var(--navbar-h);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface-1);
+  background: var(--m3-surface);
+
+  @include up(lg) {
+    grid-column: 2;
+    grid-row: 1;
+  }
 }
 
+// A coluna ocupa as duas linhas da grade (o posicionamento sticky fica na parcial da sidebar)
+@include up(lg) {
+  .admin-sidebar {
+    grid-column: 1;
+    grid-row: 1 / -1;
+  }
+}
+
+// Só escurece a página, que está inert: nada é texto sobre ele
 .admin-overlay {
   position: fixed;
   inset: 0;
   z-index: var(--z-overlay);
-  background: var(--color-overlay);
-  animation: admin-fade var(--dur-fast) var(--ease-out);
+  background: var(--m3-scrim);
+  animation: admin-fade var(--dur-fast) var(--m3-ease-emphasized-decelerate);
 
   @include motion-ok {
     animation-duration: var(--dur-base);
   }
 }
 
+// No fluxo, sem o padding-top do cabeçalho fixo de antes. Texto base em body-m (a densidade do painel)
 .admin-main {
+  @include tipo(body-m);
+
   min-width: 0;
-  padding: calc(var(--navbar-h) + var(--space-5)) var(--gutter) var(--space-7);
-  font-size: var(--text-sm);
-  line-height: var(--leading-compact);
+  max-width: calc(var(--container-max) + 2 * var(--gutter));
+  padding: var(--space-5) var(--gutter) var(--space-8);
+  letter-spacing: var(--m3-body-m-tracking);
+
+  @include up(lg) {
+    grid-column: 2;
+    grid-row: 2;
+  }
 }
 
-// A partir de lg: sidebar fixa à esquerda e conteúdo com margin-left
-@include up(lg) {
-  .admin-layout.is-sidebar-open {
-    .admin-header {
-      left: 240px;
-    }
+// Sem toolbar flutuante no painel: a reserva do pé da loja (_reset.scss, abaixo de lg) sai
+:global(html:has(.admin-layout)) {
+  --m3-barra-reserva: 0rem;
+}
 
-    .admin-main {
-      margin-left: 240px;
-    }
+// O aviso (toast) fica no pé, como na loja (_app-toast.scss); a partir de lg, começa depois da coluna,
+// alinhado ao h1, sem cruzar o "Sair" do pé dela (desenho dos componentes base, §4.5). Vence a regra
+// com escopo do AppToast (0,2,0) pela especificidade 0,2,1. O seletor inteiro fica no :global()
+@include up(lg) {
+  :global(html:has(.admin-layout) .toast-region) {
+    inset-inline-start: calc(var(--m3-navegacao-largura) + var(--gutter));
+  }
+}
+
+// A reserva do aviso no pé do main, uma por aviso na tela (até 3): sem ela, o último botão da página
+// não tem para onde subir (a página acaba antes), e o aviso o cobre ("Atualizar status" em 390). No
+// body, a página ficaria mais alta que a coluna grudada. O espaço entra embaixo, e nada acima se move.
+// Cada seletor num :global() próprio, como no _app-toast.scss
+$avisos-no-painel: (
+  1: (":has(.toast-region .toast)"),
+  2: (
+    ":has(.toast-region .toast + .toast)",
+    ":has(.toast-region__list--status .toast):has(.toast-region__list--alert .toast)",
+  ),
+  3: (
+    ":has(.toast-region .toast + .toast + .toast)",
+    ":has(.toast-region__list--status .toast + .toast):has(.toast-region__list--alert .toast)",
+    ":has(.toast-region__list--status .toast):has(.toast-region__list--alert .toast + .toast)",
+  ),
+);
+
+@each $n, $condicoes in $avisos-no-painel {
+  $seletores: ();
+
+  @each $condicao in $condicoes {
+    $seletores: list.append(
+      $seletores,
+      ":global(html:has(.admin-layout)#{$condicao} .admin-main)",
+      comma
+    );
+  }
+
+  #{$seletores} {
+    padding-bottom: calc(var(--space-4) + #{$n} * var(--m3-toast-reserva));
   }
 }
 

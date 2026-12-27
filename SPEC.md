@@ -427,7 +427,7 @@ Substitui o `QuantityControl.vue` e o contador interno do `AdditionalsList` [CON
 - **Estrutura:** `role="group"` com `aria-label="Quantidade de {label}"`.
   - Botões `−`/`+` são `BaseButton` secundários `iconOnly` de 44px, com rótulos "Diminuir {label}" e "Aumentar {label}".
   - O valor fica num `<output aria-live="polite">` de 2ch, com algarismos tabulares.
-- **Limites:** no mínimo ou no máximo, o botão recebe `disabled` **de verdade** e mostra o estilo de desabilitado.
+- **Limites:** no mínimo ou no máximo, o botão recebe `aria-disabled="true"`, continua focável e mostra o estilo de desabilitado; o clique não muda o número. (Etapa 10 do Material 3: com `disabled`, o botão focado perdia o foco para o viewport; `docs/direcoes/desenho/componentes-base.md`, §5.4.)
 - **Movimento:** o número rola, ver §7.5. Não é uma micro-interação 3D.
 
 #### `ui/CategoryTabs.vue`
@@ -763,7 +763,7 @@ As opções, de cima para baixo:
   - O total da linha é `formatPrice(unitPrice × quantity)`, em 700 e tabular.
 - **Linha inferior:** `QuantityStepper` de 1 a 10 e o botão "Remover" (`danger`, `iconStart="trash-can"`, `aria-label="Remover {nome}"`).
 - **Remover:**
-  - tira o item na hora e mostra um toast info "{nome} removido." com a ação **Desfazer** (`faRotateLeft`), por 5 s;
+  - tira o item na hora e mostra um toast info "{nome} removido." com a ação **Desfazer** (`faRotateLeft`), que não some sozinho: sai pela ação, pelo "Fechar aviso", pela troca de rota ou 10 s depois de uma nova remoção (etapa 10 do Material 3, decisão do usuário em 24/11/2026; era "por 5 s");
   - Desfazer devolve o item à mesma posição.
   - Isso substitui a ausência de confirmação [HIE-03].
 
@@ -868,6 +868,7 @@ Resolve [HIE-02].
   - durante a consulta, o campo mostra a ajuda "Buscando endereço…" com spinner;
   - a mensagem de erro distingue "CEP não encontrado." de "Não foi possível consultar o CEP agora. Tente de novo.";
   - trocar o CEP descarta na hora o endereço do anterior, e o envio espera a consulta em andamento;
+  - (dez/2026) sem resposta do ViaCEP em 8 s, a consulta é cancelada e vale a mensagem "Não foi possível consultar o CEP agora. Tente de novo.";
   - (nov/2026) CEP que vale para a cidade toda (o ViaCEP devolve rua e bairro vazios): a ajuda diz "Cidade/UF. Este CEP vale para a cidade toda: informe a rua.", e aparecem os campos "Rua e número" (obrigatório, com o erro conferido a cada digitação) e "Bairro".
 - **Máscaras e validações (nov/2026):** celular e CEP mascarados durante a digitação, sem guardar dígito a mais; data de nascimento real, de 1900 até hoje; e-mail aceita `+`.
 - **Conta já salva:** o app guarda uma conta só por navegador.
@@ -1421,11 +1422,11 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort &   # http://localhost:4173
 Cada comando abaixo deve retornar **zero** linhas:
 
 ```bash
-# Cores, gradientes, sombras, durações e camadas só nos tokens (exceções: a paleta ilustrativa do BurgerStack e a assinatura de autoria, §1.1)
-rg -n "#[0-9a-fA-F]{3,8}\b" src --glob '!**/base/_tokens.scss' --glob '!**/BurgerStack.vue' --glob '!**/AssinaturaEncaixe.vue' --glob '!**/*.json'
-rg -n "rgba?\(|hsla?\(" src --glob '!**/base/_tokens.scss' --glob '!**/BurgerStack.vue'
+# Cores, gradientes, sombras, durações e camadas só nos tokens (exceções: a paleta ilustrativa do BurgerStack, a assinatura de autoria, §1.1, e os tokens das direções visuais, abaixo)
+rg -n "#[0-9a-fA-F]{3,8}\b" src --glob '!**/base/_tokens.scss' --glob '!**/BurgerStack.vue' --glob '!**/AssinaturaEncaixe.vue' --glob '!**/*.json' --glob '!**/direcoes/**/_tokens.scss'
+rg -n "rgba?\(|hsla?\(" src --glob '!**/base/_tokens.scss' --glob '!**/BurgerStack.vue' --glob '!**/direcoes/**/_tokens.scss'
 rg -n "z-index:\s*-?[0-9]" src
-rg -n "(transition|animation)[^;]*[0-9]+m?s" src --glob '!**/base/_tokens.scss'
+rg -n "(transition|animation)[^;]*[0-9]+m?s" src --glob '!**/base/_tokens.scss' --glob '!**/direcoes/**/_tokens.scss'
 
 # Padrões banidos (fora da assinatura de autoria, §1.1)
 rg -n "!important|outline:\s*none|transition:\s*all|respond-to\(" src --glob '!**/AssinaturaEncaixe.vue'
@@ -1442,6 +1443,8 @@ rg -n -i "smash burgers|smash burguer|smashburguer" src index.html public
 # Nenhum texto em inglês que existia na interface
 rg -n "Address|Working Hours|Follow Us|Search\.\.\.|First Name|Last Name|\"Password\"|Status: pending" src
 ```
+
+**Exceção das direções visuais (novembro de 2026):** `src/direcoes/` guarda a exploração de estilos de `#/direcoes`, que só existe no `yarn dev` e não entra no build. Cada estilo tem os próprios tokens em `src/direcoes/estilos/<estilo>/_tokens.scss`, e o índice e o alternador em `src/direcoes/_tokens.scss`. Esses arquivos, e só eles, podem ter hex, rgba e durações escritos por extenso; o resto de `src/direcoes/` segue as buscas acima. As proibições da §0 ficam liberadas nessa exploração, só onde o traço define o estilo.
 
 ### 13.3 Varredura visual e de acessibilidade
 
