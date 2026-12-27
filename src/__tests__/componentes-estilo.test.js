@@ -287,7 +287,6 @@ describe('movimento reduzido e tokens', () => {
     expect(tokens.get('m3-desabilitado-container')).toBe('rgba(24, 29, 23, 0.1)');
     expect(tokens.get('m3-camada-inversa-hover')).toBe('rgba(238, 242, 233, 0.08)');
     expect(tokens.get('m3-camada-inversa-pressionada')).toBe('rgba(238, 242, 233, 0.1)');
-    expect(tokens.get('color-ink-disabled')).toBe('var(--m3-desabilitado-conteudo)');
   });
 });
 

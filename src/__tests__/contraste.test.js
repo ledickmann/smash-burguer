@@ -9,7 +9,7 @@ import { PARES, lerTokens, medirPar } from '@/utils/contraste';
 
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url));
 const lerArquivo = (caminho) => readFileSync(`${RAIZ}${caminho}`, 'utf8').replace(/\r\n/g, '\n');
-const { tokens, ler } = lerTokens(lerArquivo('src/assets/styles/base/_tokens.scss'));
+const { ler } = lerTokens(lerArquivo('src/assets/styles/base/_tokens.scss'));
 
 // Valores dos papéis nas tabelas da §2 do SPEC-material: linhas "| `--m3-…` | `valor` |".
 // Ficam de fora as abreviadas com "…" (as formas cookie e flor, de 120 e 96 pontos).
@@ -36,9 +36,14 @@ describe('contraste dos tokens de base', () => {
     expect(diferentes).toEqual([]);
   });
 
-  it('apelidos apontam para os papéis', () => {
-    expect(tokens.get('color-accent')).toBe('var(--m3-primary)');
-    expect(tokens.get('color-bg')).toBe('var(--m3-surface)');
-    expect(tokens.get('color-focus')).toBe('var(--m3-secondary)');
+  it('os pares são medidos pelos papéis do M3, sem os apelidos da Brasa', () => {
+    const nomes = PARES.flatMap(({ frente, fundo, sobre }) => [frente, fundo, sobre].filter(Boolean));
+    expect(nomes.filter((nome) => !nome.startsWith('m3-'))).toEqual([]);
+  });
+
+  it('sem `sobre`, o fundo translúcido é composto sobre a surface', () => {
+    const translucido = { frente: 'm3-on-surface', fundo: 'm3-camada-hover' };
+    const soPapeis = (nome) => (nome.startsWith('m3-') ? ler(nome) : undefined);
+    expect(medirPar(soPapeis, translucido)).toBeCloseTo(medirPar(ler, { ...translucido, sobre: 'm3-surface' }), 10);
   });
 });

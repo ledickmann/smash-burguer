@@ -1,4 +1,6 @@
 // 404 (SPEC §4.2): dentro do MainLayout, com os tokens.
+@use "@/assets/styles/base/m3" as *;
+
 .not-found {
   display: flex;
   flex-direction: column;
@@ -9,20 +11,18 @@
 }
 
 .not-found__code {
-  color: var(--color-ink-subtle);
-  font-family: var(--font-display);
-  font-size: var(--text-4xl);
-  font-weight: 400;
+  @include tipo(display-l);
+
+  color: var(--m3-on-surface-variant);
   font-synthesis: none;
-  line-height: var(--leading-display);
 }
 
 .not-found__title {
-  font-size: var(--text-page);
+  font-size: var(--m3-titulo-pagina);
 }
 
 .not-found__text {
   max-width: 32rem;
   margin-bottom: var(--space-3);
-  color: var(--color-ink-muted);
+  color: var(--m3-on-surface-variant);
 }

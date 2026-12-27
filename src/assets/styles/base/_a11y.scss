@@ -1,14 +1,14 @@
 // Foco e utilitários de acessibilidade (SPEC §3, item 5).
 
 :focus-visible {
-  outline: var(--focus-width) solid var(--color-focus);
+  outline: var(--focus-width) solid var(--focus-color);
   outline-offset: var(--focus-offset);
 }
 
 // Campos: o anel encosta na borda, que também muda para o acento
 :is(input, select, textarea):focus-visible {
   outline-offset: 0;
-  border-color: var(--color-accent);
+  border-color: var(--m3-primary);
 }
 
 // O <main> recebe foco programático na troca de rota: o anel fica por dentro da viewport
@@ -38,9 +38,9 @@ main[tabindex="-1"]:focus-visible {
   align-items: center;
   min-height: var(--target-min);
   padding-inline: var(--space-4);
-  border-radius: var(--radius-sm);
-  background: var(--color-accent);
-  color: var(--color-accent-ink);
+  border-radius: var(--m3-forma-s);
+  background: var(--m3-primary);
+  color: var(--m3-on-primary);
   font-weight: 600;
   text-decoration: none;
   opacity: 0;
@@ -49,6 +49,6 @@ main[tabindex="-1"]:focus-visible {
   &:focus-visible {
     opacity: 1;
     pointer-events: auto;
-    outline-color: var(--color-ink);
+    outline-color: var(--m3-on-surface);
   }
 }

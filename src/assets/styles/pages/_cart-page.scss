@@ -4,7 +4,7 @@
 @use "../base/breakpoints" as *;
 @use "../base/m3" as *;
 
-// O ritmo do Cardápio: a página a 20 e 40 px do cabeçalho; o h1 (regra global: --text-page, 500) a 20
+// O ritmo do Cardápio: a página a 20 e 40 px do cabeçalho; o h1 (regra global: --m3-titulo-pagina, 500) a 20
 // e 32 px do conteúdo
 .cart-page {
   padding-block: var(--space-5) var(--space-8);

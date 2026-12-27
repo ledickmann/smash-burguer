@@ -33,7 +33,7 @@
 
   // O input fica escondido: o anel vai na linha, por dentro
   &:has(:focus-visible) {
-    outline: var(--focus-width) solid var(--color-focus);
+    outline: var(--focus-width) solid var(--m3-secondary);
     outline-offset: calc(-1 * var(--focus-width));
   }
 }

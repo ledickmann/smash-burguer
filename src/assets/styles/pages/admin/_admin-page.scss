@@ -1,5 +1,5 @@
 // Peças comuns às telas do painel (docs/direcoes/desenho/admin.md, §5.3 e §5.4): o h1 pela regra global
-// (--text-page, 500), o cabeçalho de Produtos, o filtro de 56 px, a linha do resultado da busca e o
+// (--m3-titulo-pagina, 500), o cabeçalho de Produtos, o filtro de 56 px, a linha do resultado da busca e o
 // valor dos KPIs. A página é a surface da moldura; o texto do main fica em body-m.
 @use "../../base/breakpoints" as *;
 @use "../../base/m3" as *;

@@ -140,7 +140,7 @@ describe('Carrinho (§3, §5.2 a §5.4)', () => {
     expect(valor(css.carrinho, '.cart-page', 'padding-top', DESDE_MD)).toBe('var(--space-7)');
     expect(valor(css.carrinho, '.cart-page__title', 'margin-bottom')).toBe('var(--space-5)');
     expect(valor(css.carrinho, '.cart-page__title', 'margin-bottom', DESDE_MD)).toBe('var(--space-6)');
-    // O h1 segue a regra global (--text-page, 500)
+    // O h1 segue a regra global (--m3-titulo-pagina, 500)
     expect(valor(css.carrinho, '.cart-page__title', 'font-size')).toBeUndefined();
   });
 
@@ -308,7 +308,7 @@ describe('PaymentMethodPicker (§5.7)', () => {
   });
 
   it('anel por dentro no label (:has(:focus-visible)), porque as opções ficam encostadas', () => {
-    expect(valor(css.formas, '.payment-option:has(:focus-visible)', 'outline')).toBe('var(--focus-width) solid var(--color-focus)');
+    expect(valor(css.formas, '.payment-option:has(:focus-visible)', 'outline')).toBe('var(--focus-width) solid var(--m3-secondary)');
     expect(valor(css.formas, '.payment-option:has(:focus-visible)', 'outline-offset')).toBe('calc(-1 * var(--focus-width))');
   });
 

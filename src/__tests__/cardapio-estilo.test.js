@@ -171,7 +171,7 @@ describe('grupo de categorias (§5.2)', () => {
   });
 
   it('anel por dentro no label (:has(:focus-visible)); na marcada, em on-primary', () => {
-    expect(valor(css.abas, '.category-tabs__opcao:has(:focus-visible)', 'outline')).toBe('var(--focus-width) solid var(--color-focus)');
+    expect(valor(css.abas, '.category-tabs__opcao:has(:focus-visible)', 'outline')).toBe('var(--focus-width) solid var(--m3-secondary)');
     expect(valor(css.abas, '.category-tabs__opcao:has(:focus-visible)', 'outline-offset')).toBe('calc(-1 * var(--focus-width))');
     expect(valor(css.abas, '.category-tabs__opcao.is-marcada:has(:focus-visible)', 'outline-color')).toBe('var(--m3-on-primary)');
   });

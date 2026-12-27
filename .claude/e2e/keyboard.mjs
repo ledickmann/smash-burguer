@@ -169,6 +169,12 @@ for (const w of [1440, 390]) {
   await page.waitForLoadState('networkidle');
   await tabAll(page, 'Home');
 
+  // Dentro do disco do hero (a partir de md), o anel passa a on-primary: o secondary do foco global some
+  // sobre o disco em primary. No celular, o texto sai do disco e o anel volta a secondary
+  await page.locator('.m3-prensa__conteudo a').focus();
+  const anelHero = await page.evaluate(ringOf);
+  check(anelHero.ok && anelHero.outline.endsWith(w >= 768 ? 'rgb(255, 255, 255)' : 'rgb(82, 99, 79)'), 'hero: o anel do "Ver cardápio" contrasta com o que está atrás', anelHero.outline);
+
   // Split da Home (SPEC-material §13.5): Enter e Espaço na metade de trás abrem e fecham a folha; Esc
   // fecha e devolve o foco à metade de trás
   const tras = page.getByRole('button', { name: 'Ingredientes de Cheese Bacon', exact: true });

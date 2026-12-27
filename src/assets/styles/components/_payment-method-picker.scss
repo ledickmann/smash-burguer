@@ -49,7 +49,7 @@
 
   // O rádio fica escondido: o anel vai no label, por dentro, porque as opções ficam encostadas
   &:has(:focus-visible) {
-    outline: var(--focus-width) solid var(--color-focus);
+    outline: var(--focus-width) solid var(--m3-secondary);
     outline-offset: calc(-1 * var(--focus-width));
   }
 

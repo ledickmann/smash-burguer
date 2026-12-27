@@ -23,9 +23,10 @@ html {
 }
 
 body {
-  background: var(--color-bg);
-  color: var(--color-ink);
-  font: 400 var(--text-md) / var(--leading-body) var(--font-text);
+  background: var(--m3-surface);
+  color: var(--m3-on-surface);
+  // body-l; a entrelinha fica sem unidade (24/16) para os textos menores a herdarem em proporção
+  font: 400 var(--m3-body-l) / 1.5 var(--m3-fonte);
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }

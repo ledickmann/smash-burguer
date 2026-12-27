@@ -25,10 +25,10 @@
 
   &[open] {
     display: flex;
-    animation: dialog-fade var(--dur-fast) var(--ease-out);
+    animation: dialog-fade var(--dur-fast) var(--m3-ease-emphasized-decelerate);
 
     @include motion-ok {
-      animation: dialog-sheet-in var(--dur-slow) var(--ease-out);
+      animation: dialog-sheet-in var(--dur-slow) var(--m3-ease-emphasized-decelerate);
     }
   }
 
@@ -37,7 +37,7 @@
   }
 
   &[open]::backdrop {
-    animation: dialog-fade var(--dur-fast) var(--ease-out);
+    animation: dialog-fade var(--dur-fast) var(--m3-ease-emphasized-decelerate);
 
     @include motion-ok {
       animation-duration: var(--dur-base);
@@ -55,7 +55,7 @@
 
     &[open] {
       @include motion-ok {
-        animation: dialog-in var(--dur-base) var(--ease-out);
+        animation: dialog-in var(--dur-base) var(--m3-ease-emphasized-decelerate);
       }
     }
   }

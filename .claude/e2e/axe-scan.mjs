@@ -111,6 +111,8 @@ const SCENARIOS = {
           await p.getByRole('button', { name: `Remover ${nome}` }).click();
           await p.waitForTimeout(250);
         }
+        // O último aviso termina a entrada em escala: no meio dela, os botões de 44 px medem 43,9
+        await p.waitForTimeout(500);
         await exigir(p, '.toast-region .toast + .toast + .toast', 'cart-tres-avisos');
       },
     },
@@ -236,6 +238,7 @@ const SCENARIOS = {
     {
       name: 'admin-status-desabilitado', hash: '#/admin/orders', storage: ADMIN_SESSAO, act: async (p) => {
         for (let i = 0; i < 3; i++) { await p.getByRole('button', { name: 'Atualizar status' }).first().click(); await p.waitForTimeout(150); }
+        await p.waitForTimeout(500);
         await exigir(p, '.orders-list button:disabled', 'admin-status-desabilitado');
       },
     },
@@ -310,9 +313,8 @@ for (const w of VPS) {
         }
         const extra = el.classList.contains('btn--sm') ? 4 : 0; // ::after estende o sm a 44
         const inline = el.matches('.link-inline, .prose a') && box.height >= 24;
-        const dot = el.matches('.carousel__pagination-button') && box.width >= 24 && box.height >= 24; // §5.2: 24×24
         const assinatura = el.matches('.ldk-encaixe__l') && box.height >= 24; // §1.1: faixa fixa de 40 px
-        if (inline || dot || assinatura) continue;
+        if (inline || assinatura) continue;
         if (box.width < 44 || box.height + extra < 44) small.push(`${el.tagName}.${[...el.classList].slice(0, 2).join('.')} "${(el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 24)}" ${Math.round(box.width)}x${Math.round(box.height)}`);
       }
       const h1 = [...document.querySelectorAll('h1')].map((h) => h.textContent.trim());

@@ -9,6 +9,8 @@ Converse com o usuário em português. Commits também em português, no formato
 - Repaginação "Brasa" (out/2026, PRs #21 e #22):
   - `SPEC.md` é a especificação;
   - `AUDIT.md` traz os achados, com IDs como `[FLX-09]`.
+- Material 3 Expressive (nov. e dez/2026): o visual atual da loja e do painel, com o SPEC em `docs/direcoes/SPEC-material.md`. A limpeza da Brasa (etapa 11) foi feita em 27/12/2026; a situação da verificação (etapa 12) está no `docs/evolucao/PROGRESSO.md`.
+- Back-end no Supabase, em fases: o plano é o `docs/evolucao/PLAN.md`, e o `docs/evolucao/PROGRESSO.md` guarda o que cada fase provou, decidiu e deixou pendente. Leia os dois antes de começar uma fase.
 
 ## Comandos no ambiente cloud
 
@@ -18,7 +20,7 @@ O projeto usa Yarn 3.8.7, fixado com o hash sha512 em `packageManager` no `packa
 export COREPACK_NPM_REGISTRY=https://registry.npmjs.org
 corepack yarn@3.8.7 install --immutable
 corepack yarn@3.8.7 build
-npx vitest run                             # 887 testes
+npx vitest run                             # 897 testes
 npx eslint .                               # deve dar 0 erros
 corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/smash-burguer/ (em background)
 ```
@@ -69,7 +71,7 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
 
 ## Convenções do código (SPEC)
 
-- **Tokens:** cores, espaços, raios, sombras, z-index e durações saem só dos tokens de `src/assets/styles/base/_tokens.scss`. Exceções: as cores das camadas em `BurgerStack.vue`, a assinatura de autoria e os `_tokens.scss` das direções visuais (seções abaixo).
+- **Tokens:** cores, espaços, raios, sombras, z-index e durações saem só dos papéis do M3 em `src/assets/styles/base/_tokens.scss` (`--m3-*`). Dos nomes da Brasa ficam sete, só para o acervo (seis apelidos e o `--radius-round`): a produção não os lê nem os redefine (`estilos-base.test.js`). O anel de foco global lê `--focus-color`; quem pinta um fundo em que o secondary some redefine essa propriedade, como a prensa do hero. Exceções: as cores das camadas em `BurgerStack.vue`, a assinatura de autoria e os `_tokens.scss` das direções visuais (seções abaixo).
 - **Breakpoints e mixins:** mobile-first, em `base/_breakpoints.scss` (`up()`, `below()`, `hover-capable`, `motion-ok`, `motion-reduced`). Os mixins do M3 (`tipo()`, `camada-de-estado` e outros) ficam em `base/_m3.scss`, fora do `main.scss`: a parcial faz `@use "@/assets/styles/base/m3" as *`.
 - **Estilos:** cada componente faz `@use` da própria parcial dentro de `<style scoped>`. O `main.scss` importa só a base.
 - **Animações:**
@@ -78,7 +80,7 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
   - a regra global de movimento reduzido fica em `base/_motion.scss`.
 - **CSP:** fica numa `<meta>` do `index.html`, porque o GitHub Pages não aceita cabeçalhos. Recurso novo de outra origem (script, `fetch`, imagem ou fonte) precisa entrar nela. O `'unsafe-inline'` de `style-src` fica: o Font Awesome e o servidor de desenvolvimento do Vite injetam `<style>`. No `yarn dev`, o Vite e o devtools põem scripts antes da `<meta>`; a ordem que vale é a do `dist/index.html`.
 - **`console.log`:** o build descarta as chamadas cujo valor não é usado (`esbuild.pure` no `vite.config.js`). Numa arrow function de expressão, como `(x) => console.log(x)`, use chaves; o `eslint .` acusa esse caso (`no-restricted-syntax`).
-- **Proibidos:** `!important`, `outline: none`, `transition: all`, hex ou rgba fora dos tokens, e `toFixed`. Preço sempre via `formatPrice`. As buscas da §13.2 do SPEC devem continuar com 0 resultados.
+- **Proibidos:** `!important`, `outline: none`, `transition: all`, hex ou rgba fora dos tokens, e `toFixed`. Preço sempre via `formatPrice`. As buscas da §13.2 do SPEC-material devem continuar com 0 resultados.
 - **Componentes base:** ficam em `src/components/ui/` (`BaseButton`, `BaseDialog`, `QuantityStepper`, `CategoryTabs`, `AppToast`, `EmptyState`), com os primitivos do M3 copiados da Home (`M3Foto`, `M3BotaoDividido`, `M3FolhaIngredientes`, `M3ItemLista`, `M3ItemSegmentado`) e o `M3RotuloStatus` (rótulo de status do perfil e do painel, etapa 9). O `BaseButton` desenha o M3 (filled, tonal, texto e perigo, o botão de ícone pela `variant`, o carregando e o desabilitado); a prop `pressed` e o `.btn--legado` saíram na etapa 10. O `AppToast` é o snackbar do M3, no pé, e absorve a reserva do foco das páginas; com um diálogo aberto, a store dos avisos segura o tempo e os avisos novos (`segurar()` e `soltar()`, chamados pelo `BaseDialog`).
 - **Assinatura de autoria:** `src/components/AssinaturaEncaixe.vue`, no `MainLayout`, logo depois do `<M3Rodape>`, com `tom="escuro"`.
   - É cópia exata de um bloco com sha256 `b5c90d483ffc2f16197a34dc0be1c4cad99dcf8fa336345a0b83bd7f4664cb37`: não edite nem formate o arquivo. Se o CSS do projeto vazar para a faixa, corrija a regra do projeto.
@@ -98,6 +100,7 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
   - A produção recebe cópias: o `src/__tests__/producao-isolamento.test.js` reprova qualquer import de `src/direcoes/` fora dela (inclusive `<style src>`), salvo o `@/direcoes/rotas` no `src/router/index.js`. Os textos da loja ficam em `src/utils/textosLoja.js`.
 - **Fora do build:** as rotas ficam dentro do ramo `import.meta.env.DEV` de `src/direcoes/rotas.js`; com a lista fora do ramo, o build gerava os chunks. Depois de mexer nelas, rode o build e confira que o `dist/` não tem `direcoes` nem as fontes do acervo (Archivo, Bebas, Courier Prime e Nunito).
 - **Tokens:** cada estilo redefine todos os tokens do projeto em `:root[data-direcao="<estilo>"]` (o modal Personalizar e o aviso continuam os reais) e tem os próprios, com prefixo (`--m3-*`, `--esq-*`, `--neu-*`).
+  - O `body`, o anel de foco e o skip link vêm da base da produção, que só lê os papéis do M3. O bloco no fim de `src/direcoes/_tokens.scss` os devolve aos apelidos de cada estilo, só nas três Homes. É a única exceção ao "o acervo não muda", autorizada pelo usuário em 27/12/2026 (SPEC-material §11.4): não o tire, nem mude mais nada no acervo sem perguntar.
   - Os `_tokens.scss` são importados pelo `<script>`, não no `<style scoped>`, que reescreveria o `:root`.
   - São os únicos arquivos da exploração com hex, rgba e durações (exceção na §13.2 do SPEC).
 - **Fontes:** a Roboto é `dependencies` e entra pelo `src/main.js` (SPEC-material, decisão b). Archivo, Bebas Neue, Courier Prime e Nunito são `devDependencies`, só do acervo, importadas onde ele as usa: a Archivo no `DirecoesIndice.vue` e no `SeletorDirecao.vue`, a Bebas no `HomeEsqueumorfismo.vue` e no índice, e a Courier Prime e a Nunito nas Homes delas e no índice.

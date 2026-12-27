@@ -3,7 +3,7 @@
 // reduzido, os títulos fora da Brasa, o anel de 3 px, o espaçamento entre letras por papel e os
 // mixins de base/_m3.scss. Os arquivos são lidos pelo node:fs (no Vitest, um .scss importado com
 // ?raw chega vazio) e compilados pelo sass-embedded, o mesmo compilador do build.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { initCompiler } from 'sass-embedded';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -40,6 +40,10 @@ describe('base de estilo do M3', () => {
     expect(semTransformNone).toEqual([]);
   });
 
+  it('movimento reduzido sem as classes dos componentes da Brasa, que saíram', () => {
+    expect(compilarArquivo('_motion.scss')).not.toMatch(/\.add-btn|\.odo__|\.product-card/);
+  });
+
   // A fonte de display da Brasa não é escrita aqui: o nome dela neste arquivo reprovaria a busca de
   // "fontes da Brasa" da §13.2, que também varre src/__tests__. Toda família tem de ser a do M3.
   it('títulos sem a Brasa', () => {
@@ -56,9 +60,9 @@ describe('base de estilo do M3', () => {
     const h1 = regraDe(css, 'h1');
     for (const declaracao of [
       'font-family: var(--m3-fonte)',
-      'font-size: var(--text-page)',
+      'font-size: var(--m3-titulo-pagina)',
       'font-weight: 500',
-      'line-height: var(--leading-display)',
+      'line-height: var(--m3-titulo-pagina-linha)',
       'font-synthesis: none',
     ]) {
       expect(h1).toContain(declaracao);
@@ -72,6 +76,16 @@ describe('base de estilo do M3', () => {
   it('anel de foco de 3 px', () => {
     const { tokens } = lerTokens(lerFonte('_tokens.scss'));
     expect(tokens.get('focus-width')).toBe('3px');
+  });
+
+  // O :focus-visible global não sabe onde está: dentro do disco do hero, o secondary some sobre o primary.
+  // A prensa repinta o anel trocando a propriedade que a regra global lê
+  it('o anel é secondary, e a prensa do hero o troca para on-primary', () => {
+    const { tokens } = lerTokens(lerFonte('_tokens.scss'));
+    expect(tokens.get('focus-color')).toBe('var(--m3-secondary)');
+    expect(regraDe(compilarArquivo('_a11y.scss'), ':focus-visible')).toContain('outline: var(--focus-width) solid var(--focus-color)');
+    const prensa = lerFonte('../components/_m3-forma-prensa.scss');
+    expect(prensa).toContain('--focus-color: var(--m3-prensa-foco, var(--m3-on-primary));');
   });
 
   it('espaçamento entre letras por papel, com os valores da §2.3', () => {
@@ -117,5 +131,57 @@ describe('base de estilo do M3', () => {
     expect(regraDe(css, '.d:active::after')).toContain('opacity: 1');
     expect(css).toContain('@media (forced-colors: active)');
     expect(regraDe(css, '.f')).toContain('-webkit-line-clamp: 2');
+  });
+});
+
+// Limpeza dos apelidos da Brasa (SPEC-material, decisão a, e §12, etapa 11)
+const SRC = fileURLToPath(new URL('../', import.meta.url));
+const producao = readdirSync(SRC, { recursive: true })
+  .map((caminho) => caminho.replace(/\\/g, '/'))
+  .filter((caminho) => /\.(vue|js|scss)$/.test(caminho))
+  .filter((caminho) => !/^direcoes\/|(^|\/)__tests__\//.test(caminho) && !caminho.endsWith('/AssinaturaEncaixe.vue'))
+  .map((caminho) => [caminho, readFileSync(`${SRC}${caminho}`, 'utf8')]);
+
+describe('limpeza dos apelidos da Brasa', () => {
+  const { tokens } = lerTokens(lerFonte('_tokens.scss'));
+
+  it('ficam só os seis apelidos que o índice do acervo lê e o --radius-round', () => {
+    const familias = /^(color|text|font|leading|radius|elev|ease|glow|gradient|underline)-/;
+    expect(Object.fromEntries([...tokens].filter(([nome]) => familias.test(nome)))).toEqual({
+      'color-bg': 'var(--m3-surface)',
+      'color-border-strong': 'var(--m3-outline)',
+      'color-ink': 'var(--m3-on-surface)',
+      'color-ink-muted': 'var(--m3-on-surface-variant)',
+      'font-display': 'var(--m3-fonte)',
+      'font-text': 'var(--m3-fonte)',
+      'radius-round': '50%',
+    });
+  });
+
+  it('o --dur-stagger sai com o odômetro; o --dur-spin, que gira os indicadores, fica', () => {
+    expect(tokens.has('dur-stagger')).toBe(false);
+    expect(tokens.get('dur-spin')).toBe('800ms');
+  });
+
+  it('nenhum arquivo da produção redefine um apelido', () => {
+    const definicao = /--(?:color|text|font|leading|elev|ease|glow|gradient|underline)-[a-z0-9-]+["']?\s*:/g;
+    const fora = producao.filter(([caminho]) => caminho !== 'assets/styles/base/_tokens.scss');
+    expect(fora.flatMap(([caminho, fonte]) => [...fonte.matchAll(definicao)].map(([def]) => `${caminho}: ${def}`))).toEqual([]);
+  });
+
+  it('nenhum arquivo da produção lê um apelido', () => {
+    const apelido = /var\(--(?:color|text|font|leading|elev|ease|glow|gradient|underline)-[a-z0-9-]+|var\(--radius-(?:sm|md|lg)\)/g;
+    expect(producao.length).toBeGreaterThan(100);
+    expect(producao.flatMap(([caminho, fonte]) => [...fonte.matchAll(apelido)].map(([uso]) => `${caminho}: ${uso}`))).toEqual([]);
+  });
+
+  // Um var() sem reserva de um token que não existe some sem aviso: a declaração inteira é descartada
+  it('todo var() da produção sem reserva aponta para um token ou uma propriedade que existe', () => {
+    const definidas = new Set(producao.flatMap(([, fonte]) => [...fonte.matchAll(/--([a-z0-9-]+)["']?\s*:/g)].map(([, nome]) => nome)));
+    const estilos = producao.filter(([caminho]) => /\.(vue|scss)$/.test(caminho));
+    const orfas = estilos.flatMap(([caminho, fonte]) =>
+      [...fonte.matchAll(/var\(--([a-z0-9-]+)\)/g)].filter(([, nome]) => !definidas.has(nome)).map(([, nome]) => `${caminho}: --${nome}`)
+    );
+    expect(orfas).toEqual([]);
   });
 });

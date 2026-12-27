@@ -207,7 +207,7 @@ const legend = computed(() => {
     0 1px 0 var(--edge),
     0 2px 0 var(--edge);
   transform: translateZ(calc(var(--i) * var(--gap)));
-  transition: transform var(--dur-base) var(--ease-out);
+  transition: transform var(--dur-base) var(--m3-ease-emphasized-decelerate);
 }
 
 @include up(md) {
@@ -324,18 +324,18 @@ const legend = computed(() => {
 
 // Entrada: parte de +80px no eixo Z; saída: sobe 60px e escorrega 40px
 .layer-enter-active {
-  transition: transform var(--dur-slow) var(--ease-spring);
+  transition: transform var(--dur-slow) var(--m3-mola-espacial-rapida);
 
   .burger-stack__layer {
-    transition: opacity var(--dur-slow) var(--ease-out);
+    transition: opacity var(--dur-slow) var(--m3-ease-emphasized-decelerate);
   }
 }
 
 .layer-leave-active {
-  transition: transform var(--dur-slow) var(--ease-out);
+  transition: transform var(--dur-slow) var(--m3-ease-emphasized-decelerate);
 
   .burger-stack__layer {
-    transition: opacity var(--dur-slow) var(--ease-out);
+    transition: opacity var(--dur-slow) var(--m3-ease-emphasized-decelerate);
   }
 }
 
@@ -417,9 +417,9 @@ const legend = computed(() => {
 }
 
 .burger-stack__legend {
-  color: var(--color-ink-muted);
-  font-size: var(--text-sm);
-  line-height: var(--leading-compact);
+  color: var(--m3-on-surface-variant);
+  font-size: var(--m3-body-m);
+  line-height: var(--m3-body-m-linha);
   text-align: center;
 }
 </style>

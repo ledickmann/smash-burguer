@@ -38,7 +38,7 @@
 // não aparece: só declara o fundo real do texto e do anel de foco (que passa a on-primary) e segura a
 // leitura durante a troca de forma da entrada.
 .m3-prensa__conteudo {
-  --color-focus: var(--m3-prensa-foco, var(--m3-on-primary));
+  --focus-color: var(--m3-prensa-foco, var(--m3-on-primary));
 
   display: grid;
   justify-items: start;
