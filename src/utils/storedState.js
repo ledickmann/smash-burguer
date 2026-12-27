@@ -2,6 +2,8 @@
 // persistência põe no estado qualquer JSON válido, sem olhar os tipos; um campo trocado
 // (um histórico que não é lista, uma quantidade em texto) quebraria as telas que o usam.
 
+import { paymentLabel } from '@/utils/paymentMethods';
+
 const isText = (value) => typeof value === 'string';
 
 /** Objeto comum: nem `null`, nem lista. */
@@ -29,6 +31,16 @@ export const isOrderLine = (item) =>
   isOptionalList(item.removedIngredients, isText) &&
   isOptionalList(item.additionals, isAdditional) &&
   (item.observation === undefined || isText(item.observation));
+
+const REQUEST_ID = /^[0-9a-f]{32}$/;
+
+// Pedido enviado e ainda sem resposta. Com um id fora do formato, o servidor recusaria todo pedido
+export const isPendingOrder = (pending) =>
+  isPlainObject(pending) &&
+  REQUEST_ID.test(pending.requestId) &&
+  Boolean(paymentLabel(pending.paymentMethod)) &&
+  isTextUpTo(pending.customerName, 40) &&
+  isText(pending.signature);
 
 // Imagem de produto: o caminho-base das fotos do cardápio ou a imagem enviada pelo painel
 const IMAGE_PATH = /^\/images\/(foods|drinks|desserts)\/[a-z0-9-]+$/;

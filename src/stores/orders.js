@@ -1,0 +1,76 @@
+// Pedidos do visitante no servidor. No navegador ficam só o número do último pedido e o envio sem resposta
+// (docs/evolucao/PLAN.md, seção 3.3).
+import { defineStore } from 'pinia';
+import { createOrder, listOrders, toChoice } from '@/services/ordersService';
+import { useCartStore } from '@/stores/cart';
+import { shortHash } from '@/utils/hash';
+import { isPendingOrder } from '@/utils/storedState';
+
+// O crypto.randomUUID não existe por HTTP num IP da rede; o Postgres aceita o uuid sem hífens
+const newRequestId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+// Sem preço: a confirmação de um total novo é o mesmo envio
+const signatureOf = ({ items, paymentMethod, customerName }) =>
+  shortHash(JSON.stringify([items.map(toChoice), paymentMethod, customerName]));
+
+export const useOrdersStore = defineStore('orders', {
+  state: () => ({
+    orders: [],
+    lastOrderId: null,
+    pending: null,
+  }),
+
+  getters: {
+    lastOrder: (state) => state.orders.find((order) => order.id === state.lastOrderId),
+  },
+
+  actions: {
+    async placeOrder({ items, total, paymentMethod, customerName }) {
+      const name = customerName.trim();
+      const signature = signatureOf({ items, paymentMethod, customerName: name });
+      if (this.pending?.signature !== signature) {
+        this.pending = { requestId: newRequestId(), paymentMethod, customerName: name, signature };
+      }
+
+      const cart = useCartStore();
+      const sentCart = JSON.stringify(cart.items);
+      const response = await createOrder({
+        requestId: this.pending.requestId,
+        items,
+        paymentMethod,
+        customerName: name,
+        expectedTotal: total,
+      });
+
+      if (response.result === 'created') {
+        this.orders = [response.order, ...this.orders.filter((order) => order.id !== response.order.id)];
+        this.lastOrderId = response.order.id;
+        this.pending = null;
+        // Quem saiu da tela durante o envio pode já estar montando outro pedido
+        if (JSON.stringify(cart.items) === sentCart) cart.clearCart();
+      }
+      return response;
+    },
+
+    async fetchOrders() {
+      const { lastOrderId } = this;
+      const response = await listOrders();
+      // Um pedido criado durante a busca não está na resposta
+      if (this.lastOrderId !== lastOrderId) return this.fetchOrders();
+      if (response.result === 'ok') this.orders = response.orders;
+      return response.result;
+    },
+  },
+
+  persist: {
+    key: 'smash-burger:orders',
+    pick: ['lastOrderId', 'pending'],
+    afterHydrate: ({ store }) => {
+      const saved = JSON.stringify([store.lastOrderId, store.pending]);
+      if (!Number.isSafeInteger(store.lastOrderId)) store.lastOrderId = null;
+      if (!isPendingOrder(store.pending)) store.pending = null;
+      if (JSON.stringify([store.lastOrderId, store.pending]) !== saved) store.$persist();
+    },
+  },
+});

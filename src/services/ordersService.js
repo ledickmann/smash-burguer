@@ -64,7 +64,7 @@ const toOrder = (row) => ({
   items: row.items,
 });
 
-const toChoice = ({ productId, category, quantity, removedIngredients, additionals, observation }) => ({
+export const toChoice = ({ productId, category, quantity, removedIngredients, additionals, observation }) => ({
   productId,
   category,
   quantity,
