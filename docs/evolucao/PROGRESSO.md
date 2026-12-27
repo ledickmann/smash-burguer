@@ -50,10 +50,13 @@ O que mudou em relação ao plano, com o motivo. O Lucas aprovou todas em 27/12/
 
 Um agente que não escreveu o código conferiu a fase contra o plano e usou o site em 390 e 1440, por clique e por teclado. Loja e painel passaram: o CSS dos dois builds, com os tokens resolvidos, difere em 4 de 3472 declarações, todas esperadas; os arquivos apagados são só os autorizados; nada sensível no diff nem nos commits. Achou o mesmo problema do acervo e mais nenhum defeito.
 
+Depois da correção (`80d2e08`), o mesmo agente reconferiu o acervo: 0 diferenças de estilo, de posição e de anel nas quatro páginas, em 1440 e 390; o bloco não vaza ao navegar na mesma aba; o `dist/` não tem nada dele; e os dois testes de isolamento estão iguais aos de antes da fase. Sem achados.
+
 ### Pendente
 
 - **Só o Lucas confere:** as capturas no PR e se o visual está como ele aprovou.
 - **Só depois de publicar:** o site no ar igual ao preview. Esta fase pode ser publicada sozinha.
+- **Não testado aqui:** a consulta real de CEP. A rede do container bloqueia o ViaCEP, então os roteiros usam uma resposta simulada. A fase não mexeu nesse código.
 - **Ficou para depois:**
   - `--dur-instant`: sem uso na produção, mas o acervo o usa e o plano não manda apagar. Ficou.
   - `PARES_TELAS_BRASA`, em `src/utils/contraste.js`: ainda mede um par do botão antigo, que já saiu. Não atrapalha.
