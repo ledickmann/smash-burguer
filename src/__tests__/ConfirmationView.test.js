@@ -155,15 +155,34 @@ describe('ConfirmationView recarregada', () => {
   });
 
   it.each([
-    ['o pedido não está mais lá', { result: 'ok', orders: [] }, 'Não encontramos esse pedido', 'Cada pedido fica guardado por 7 dias.'],
-    ['o servidor não responde', { result: 'offline' }, 'Não conseguimos carregar o pedido agora', 'Tente de novo em instantes.'],
-  ])('quando %s, diz isso e leva a "Meus pedidos"', async (_, resposta, titulo, texto) => {
+    ['o pedido não está mais lá', { result: 'ok', orders: [] }, 'Não encontramos esse pedido', 'Cada pedido fica guardado por 7 dias.', []],
+    ['o servidor não responde', { result: 'offline' }, 'Não conseguimos carregar o pedido agora', 'Tente de novo em instantes.', ['Tentar de novo']],
+  ])('quando %s, diz isso e leva a "Meus pedidos"', async (_, resposta, titulo, texto, botoes) => {
     listOrders.mockResolvedValue(resposta);
     await montarConfirmacao({ orders: [] });
 
     expect(regiao().find('.empty-state__title').text()).toBe(titulo);
     expect(regiao().find('.empty-state__text').text()).toBe(texto);
+    expect(regiao().findAll('button').map((botao) => botao.text())).toEqual(botoes);
     const link = regiao().find('a');
     expect([link.text(), link.attributes('href')]).toEqual(['Ver meus pedidos', '/orders']);
+  });
+
+  it('"Tentar de novo" busca outra vez, com o foco no título, até o pedido aparecer', async () => {
+    listOrders.mockResolvedValue({ result: 'offline' });
+    await montarConfirmacao({ orders: [] });
+    const tentar = () => regiao().find('button').trigger('click');
+
+    await tentar();
+    expect(regiao().text()).toBe('Buscando seu pedido…');
+    expect(document.activeElement).toBe(wrapper.find('h1').element);
+    await flushPromises();
+    expect(regiao().find('.empty-state__title').text()).toBe('Não conseguimos carregar o pedido agora');
+
+    listOrders.mockResolvedValue({ result: 'ok', orders: [PEDIDO] });
+    await tentar();
+    await flushPromises();
+    expect(dados()[0]).toEqual(['Pedido', '#1001']);
+    expect(document.activeElement).toBe(wrapper.find('h1').element);
   });
 });

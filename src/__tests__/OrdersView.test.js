@@ -66,7 +66,7 @@ async function montar() {
     routes: ['/orders', '/menu'].map((path) => ({ path, component: Blank })),
   });
   await router.push('/orders');
-  wrapper = mount(OrdersView, { global: { plugins: [pinia, router], stubs: { 'font-awesome-icon': ICONE } } });
+  wrapper = mount(OrdersView, { attachTo: document.body, global: { plugins: [pinia, router], stubs: { 'font-awesome-icon': ICONE } } });
   await flushPromises();
 }
 
@@ -143,7 +143,47 @@ describe('OrdersView (Meus pedidos)', () => {
       'Não conseguimos carregar seus pedidos agora',
       'Tente de novo em instantes.',
     ]);
+    expect(regiao().findAll('button').map((botao) => botao.text())).toEqual(['Tentar de novo']);
     expect(atualizar().text()).toBe('Atualizar');
+  });
+
+  it('"Tentar de novo" busca outra vez, sem perder o foco quando o aviso sai', async () => {
+    listOrders.mockResolvedValue({ result: 'offline' });
+    await montar();
+    let responder;
+    listOrders.mockReturnValue(new Promise((resolve) => (responder = resolve)));
+
+    await regiao().find('button').trigger('click');
+    expect(atualizar().text()).toBe('Atualizando…');
+    expect(document.activeElement).toBe(atualizar().element);
+
+    responder({ result: 'ok', orders: [pedido(1050)] });
+    await flushPromises();
+    expect(regiao().text()).toBe('');
+    expect(itens()).toHaveLength(1);
+    expect(document.activeElement).toBe(atualizar().element);
+  });
+
+  it('se a nova tentativa também falha, isso é anunciado, porque a tela não muda', async () => {
+    listOrders.mockResolvedValue({ result: 'offline' });
+    await montar();
+
+    await regiao().find('button').trigger('click');
+    await flushPromises();
+
+    expect(useAnnouncer().message.value).toBe('Não conseguimos carregar seus pedidos agora');
+  });
+
+  it('com a lista já na tela, a falha avisa e os pedidos continuam', async () => {
+    listOrders.mockResolvedValueOnce({ result: 'ok', orders: [pedido(1050)] });
+    await montar();
+    listOrders.mockResolvedValue({ result: 'offline' });
+
+    await atualizar().trigger('click');
+    await flushPromises();
+
+    expect(regiao().find('.empty-state__title').text()).toBe('Não conseguimos carregar seus pedidos agora');
+    expect(itens()).toHaveLength(1);
   });
 
   it('"Atualizar" busca de novo e traz o andamento novo', async () => {

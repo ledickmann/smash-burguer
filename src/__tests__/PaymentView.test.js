@@ -37,17 +37,18 @@ const burger = () => {
   };
 };
 
-const mountPayment = async (items, { method = 'pix', attachTo, telas = {} } = {}) => {
-  const cart = useCartStore();
-  items.forEach((item) => cart.addItem(item));
-
-  const router = createRouter({
+const novoRouter = (telas = {}) =>
+  createRouter({
     history: createMemoryHistory(),
     routes: ['/', '/cart', '/payment', '/confirmation'].map((path) => ({
       path,
       component: telas[path] ?? Blank,
     })),
   });
+
+const mountPayment = async (items, { method = 'pix', attachTo, telas, router = novoRouter(telas) } = {}) => {
+  const cart = useCartStore();
+  items.forEach((item) => cart.addItem(item));
   await router.push('/payment');
 
   const wrapper = mount(PaymentView, {
@@ -152,21 +153,76 @@ describe('PaymentView', () => {
     expect(router.currentRoute.value.path).toBe('/confirmation');
   });
 
-  it('quem sai da tela durante o envio não é levado à confirmação', async () => {
+  // Confirma, sai para a Home com o envio no ar e devolve quem responde por ele
+  const sairDuranteOEnvio = async () => {
     let responder;
-    createOrder.mockReturnValue(new Promise((resolve) => (responder = resolve)));
+    createOrder.mockReturnValueOnce(new Promise((resolve) => (responder = resolve)));
     const { wrapper, router } = await mountPayment([burger()]);
     await ctaOf(wrapper).trigger('click');
-
     await router.push('/');
     wrapper.unmount();
-    responder(await aceitar(enviado()));
-    await flushPromises();
+    return {
+      router,
+      responder: async (resposta) => {
+        responder(resposta ?? (await aceitar(enviado())));
+        await flushPromises();
+      },
+    };
+  };
 
+  it('quem sai da tela durante o envio recebe o aviso, sem mudar de página', async () => {
+    const { router, responder } = await sairDuranteOEnvio();
+    expect(avisos()).toEqual([]);
+
+    await responder();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(avisos()).toEqual([['Seu pedido foi recebido.', 'success']]);
     expect(router.currentRoute.value.path).toBe('/');
     // O pedido existe no servidor: repetir a confirmação criaria outro
     expect(useOrdersStore().lastOrderId).toBe(1050);
     expect(useCartStore().items).toEqual([]);
+  });
+
+  it('quem saiu e mudou o carrinho recebe o aviso, e o carrinho novo fica', async () => {
+    const { responder } = await sairDuranteOEnvio();
+    useCartStore().addItem(burger());
+
+    await responder();
+
+    expect(avisos()).toEqual([['Seu pedido foi recebido.', 'success']]);
+    expect(useCartStore().items).toHaveLength(2);
+  });
+
+  it('quem saiu e voltou ao pagamento vai para a confirmação, sem o aviso repetido', async () => {
+    const { router, responder } = await sairDuranteOEnvio();
+    await mountPayment([], { router, method: null });
+
+    await responder();
+
+    expect(router.currentRoute.value.path).toBe('/confirmation');
+    expect(avisos()).toEqual([]);
+  });
+
+  it('quem saiu, voltou e já está na confirmação deste pedido não recebe o aviso', async () => {
+    const { router, responder } = await sairDuranteOEnvio();
+    const { wrapper } = await mountPayment([], { router });
+    await confirm(wrapper);
+    expect(router.currentRoute.value.path).toBe('/confirmation');
+
+    await responder();
+
+    expect(avisos()).toEqual([]);
+  });
+
+  it('se o envio de quem saiu falha, nada aparece, e o carrinho e o envio pendente ficam', async () => {
+    const { responder } = await sairDuranteOEnvio();
+
+    await responder({ result: 'offline' });
+
+    expect(avisos()).toEqual([]);
+    expect(useCartStore().items).toHaveLength(1);
+    expect(useOrdersStore().pending.requestId).toBe(enviado().requestId);
   });
 
   it('se nenhuma linha bate com o cardápio, o pedido não sai e a tela volta ao carrinho', async () => {
@@ -390,6 +446,40 @@ describe('PaymentView (respostas do servidor)', () => {
     expect(useCartStore().items).toHaveLength(1);
     expect(ctaOf(wrapper).classes()).not.toContain('is-loading');
   });
+
+  it('sem resposta do servidor, "Tentar de novo" repete o mesmo envio, com o foco no botão do pedido', async () => {
+    createOrder.mockResolvedValueOnce({ result: 'offline' });
+    const { wrapper, router } = await mountPayment([burger()], { attachTo: document.body });
+    await confirm(wrapper);
+    const [aviso] = useToastStore().toasts;
+    expect(aviso.action.label).toBe('Tentar de novo');
+    let responder;
+    createOrder.mockReturnValueOnce(new Promise((resolve) => (responder = resolve)));
+
+    useToastStore().runAction(aviso.id);
+    await flushPromises();
+    expect(avisos()).toEqual([]);
+    expect(ctaOf(wrapper).text()).toBe('Enviando pedido…');
+    expect(document.activeElement).toBe(ctaOf(wrapper).element);
+
+    responder(await aceitar(enviado(1)));
+    await flushPromises();
+    expect(enviado(1)).toEqual(enviado(0));
+    expect(router.currentRoute.value.path).toBe('/confirmation');
+    wrapper.unmount();
+  });
+
+  it.each([{ result: 'busy' }, { result: 'limit', reason: 'visitor' }, { result: 'total_changed', items: [], total: 31.49 }])(
+    '$result: tentar na hora não resolve, e o aviso não oferece',
+    async (resposta) => {
+      createOrder.mockResolvedValue(resposta);
+      const { wrapper } = await mountPayment([burger()]);
+
+      await confirm(wrapper);
+
+      expect(useToastStore().toasts.map(({ action }) => action)).toEqual([null]);
+    },
+  );
 
   it('uma nova tentativa tira o aviso da anterior', async () => {
     createOrder.mockResolvedValueOnce({ result: 'offline' });

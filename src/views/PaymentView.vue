@@ -42,6 +42,7 @@
       <OrderSummary :items="items" variant="compact" class="payment-page__resumo">
         <template #cta>
           <BaseButton
+            ref="ctaRef"
             class="payment-page__cta"
             size="lg"
             block
@@ -101,6 +102,7 @@ const toastStore = useToastStore();
 // Um envio sem resposta volta como estava: com outra forma ou outro nome, seria um segundo pedido
 const paymentMethod = ref(ordersStore.pending?.paymentMethod ?? "");
 const customerName = ref(ordersStore.pending?.customerName ?? "");
+const ctaRef = ref(null);
 const submitting = ref(false);
 const received = ref(false);
 
@@ -118,8 +120,8 @@ onBeforeUnmount(() => {
 
 let noticeId = null;
 // Sem prazo: a instrução só está no aviso
-const notify = (message, variant = "error") => {
-  noticeId = toastStore.show({ message, variant, duration: 0 });
+const notify = (message, { variant = "error", action } = {}) => {
+  noticeId = toastStore.show({ message, variant, action, duration: 0 });
 };
 // O CTA focado sobe para fora de baixo do aviso, pela reserva do AppToast. O jsdom não tem scrollIntoView
 const revealFocus = async () => {
@@ -141,7 +143,7 @@ const openConfirmation = async () => {
     window.history.replaceState(window.history.state, "", router.resolve("/confirmation").href);
     received.value = true;
     submitting.value = false;
-    notify("Seu pedido foi recebido, mas a confirmação não abriu agora.", "info");
+    notify("Seu pedido foi recebido, mas a confirmação não abriu agora.", { variant: "info" });
     await revealFocus();
   }
 };
@@ -153,6 +155,22 @@ watch(
     if (!cartStore.items.length) openConfirmation();
   },
 );
+
+// O aviso sai com o clique: o foco no CTA guarda o lugar de quem usa o teclado e, no celular, traz o botão para a tela
+const RETRY = {
+  label: "Tentar de novo",
+  onClick: () => {
+    ctaRef.value.focus();
+    submit();
+  },
+};
+
+const isOnScreen = ({ id }) => {
+  const { path } = router.currentRoute.value;
+  // Com o carrinho vazio, o pagamento reaberto está a caminho da confirmação
+  const showsLastOrder = path === "/confirmation" || (path === "/payment" && !cartStore.items.length);
+  return showsLastOrder && ordersStore.lastOrderId === id;
+};
 
 const submit = async () => {
   if (received.value) {
@@ -171,7 +189,7 @@ const submit = async () => {
       router.push("/cart");
       return;
     }
-    notify(message, "info");
+    notify(message, { variant: "info" });
     await revealFocus();
     return;
   }
@@ -183,7 +201,13 @@ const submit = async () => {
     paymentMethod: paymentMethod.value,
     customerName: customerName.value,
   });
-  if (left || confirmed) return;
+  if (left) {
+    if (response.result === "created" && !isOnScreen(response.order)) {
+      notify("Seu pedido foi recebido.", { variant: "success" });
+    }
+    return;
+  }
+  if (confirmed) return;
 
   if (response.result === "created") {
     await openConfirmation();
@@ -199,9 +223,9 @@ const submit = async () => {
   }
   if (response.result === "total_changed") {
     quote.value = response;
-    notify(`O total mudou para ${formatPrice(response.total)}. Confira e confirme de novo.`, "info");
+    notify(`O total mudou para ${formatPrice(response.total)}. Confira e confirme de novo.`, { variant: "info" });
   } else {
-    notify(MESSAGES[response.reason ?? response.result]);
+    notify(MESSAGES[response.reason ?? response.result], { action: response.result === "offline" ? RETRY : null });
   }
   await revealFocus();
 };

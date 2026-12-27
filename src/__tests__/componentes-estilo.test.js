@@ -29,6 +29,7 @@ const PARCIAIS = {
 const COMPONENTES = ['aviso', 'dialogo', 'vazio', 'seletor', 'botao'];
 const DESDE_MD = '@media (min-width: 768px)';
 const DESDE_LG = '@media (min-width: 1024px)';
+const ABAIXO_SM = '@media (max-width: 479.98px)';
 const ABAIXO_LG = '@media (max-width: 1023.98px)';
 const MOVIMENTO_OK = '@media (prefers-reduced-motion: no-preference)';
 const MAIS_CONTRASTE = '@media (prefers-contrast: more)';
@@ -182,6 +183,17 @@ describe('aviso (AppToast, §4.5 e §5.1)', () => {
         `calc(var(--m3-barra-reserva) + ${n} * var(--m3-toast-reserva))`
       );
     }
+  });
+
+  it('no celular, o erro com ação põe os botões embaixo do texto, e a reserva cresce com ele', () => {
+    const code = escopado(css.aviso, 'AppToast.vue');
+    const aviso = '.toast--error:has(.toast__action)';
+    expect(valor(code, '.toast--error[data-v-teste]:has(.toast__action)', 'flex-wrap', ABAIXO_SM)).toBe('wrap');
+    expect(valor(code, `${aviso} .toast__message[data-v-teste]`, 'flex-basis', ABAIXO_SM)).toBe('calc(100% - 1.25rem - var(--space-2))');
+    expect(valor(code, `${aviso} .toast__action[data-v-teste]`, 'margin-inline-start', ABAIXO_SM)).toBe('auto');
+    expect(valor(code, 'html:has(.toast--error .toast__action)', '--m3-toast-reserva')).toBe('9rem');
+    // O "Desfazer" cabe na linha do texto
+    expect(valor(code, '.toast[data-v-teste]', 'flex-wrap')).toBeUndefined();
   });
 
   it('as páginas da loja não têm mais regra do aviso; o painel só começa depois da coluna e conta no main', () => {

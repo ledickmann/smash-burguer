@@ -45,7 +45,8 @@
           :text="result === 'ok' ? 'Cada pedido fica guardado por 7 dias.' : 'Tente de novo em instantes.'"
         >
           <template #action>
-            <BaseButton to="/orders">Ver meus pedidos</BaseButton>
+            <BaseButton v-if="result !== 'ok'" @click="load">Tentar de novo</BaseButton>
+            <BaseButton :variant="result === 'ok' ? 'primary' : 'secondary'" to="/orders">Ver meus pedidos</BaseButton>
           </template>
         </EmptyState>
       </div>
@@ -68,10 +69,12 @@ const result = ref("");
 const order = computed(() => ordersStore.lastOrder);
 
 const focusTitle = () => titleRef.value.focus();
-onMounted(async () => {
+const load = async () => {
   focusTitle();
+  result.value = "";
   if (!order.value) result.value = await ordersStore.fetchOrders();
-});
+};
+onMounted(load);
 // O pedido que chega troca o título focado por outro
 watch(order, focusTitle, { flush: "post" });
 </script>

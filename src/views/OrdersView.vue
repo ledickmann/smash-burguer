@@ -2,7 +2,7 @@
   <div class="orders-page container">
     <header class="orders-page__header">
       <h1 class="orders-page__title">Meus pedidos</h1>
-      <BaseButton variant="ghost" :loading="refreshing" @click="refresh">
+      <BaseButton ref="refreshRef" variant="ghost" :loading="refreshing" @click="refresh">
         {{ refreshing ? "Atualizando…" : "Atualizar" }}
       </BaseButton>
     </header>
@@ -12,9 +12,13 @@
       <EmptyState
         v-if="failed"
         icon="circle-exclamation"
-        title="Não conseguimos carregar seus pedidos agora"
+        :title="FAILURE"
         text="Tente de novo em instantes."
-      />
+      >
+        <template #action>
+          <BaseButton :loading="refreshing" @click="retry">Tentar de novo</BaseButton>
+        </template>
+      </EmptyState>
       <template v-else-if="!orders.length">
         <p v-if="!loaded" class="orders-page__carregando">Carregando seus pedidos…</p>
         <EmptyState
@@ -74,6 +78,8 @@ import EmptyState from "@/components/ui/EmptyState.vue";
 import M3RotuloStatus from "@/components/ui/M3RotuloStatus.vue";
 import OrderSummary from "@/components/OrderSummary.vue";
 
+const FAILURE = "Não conseguimos carregar seus pedidos agora";
+
 const ordersStore = useOrdersStore();
 const { announce } = useAnnouncer();
 
@@ -81,6 +87,7 @@ const orders = computed(() => ordersStore.orders);
 const loaded = ref(false);
 const failed = ref(false);
 const refreshing = ref(false);
+const refreshRef = ref(null);
 
 const load = async () => {
   failed.value = (await ordersStore.fetchOrders()) !== "ok";
@@ -88,10 +95,19 @@ const load = async () => {
 };
 
 const refresh = async () => {
+  const alreadyFailed = failed.value;
   refreshing.value = true;
   await load();
   refreshing.value = false;
   if (!failed.value) announce("Pedidos atualizados.");
+  // O aviso continua igual na tela, e o leitor não o repetiria
+  else if (alreadyFailed) announce(FAILURE);
+};
+
+// O botão sai com o aviso quando a lista vem: o foco espera no "Atualizar", que fica
+const retry = () => {
+  refreshRef.value.focus();
+  refresh();
 };
 
 const loadWhenVisible = () => {
