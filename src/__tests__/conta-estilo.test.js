@@ -29,6 +29,7 @@ const PARCIAIS = {
   login: 'pages/auth/_login.scss',
   cadastro: 'pages/auth/_register.scss',
   perfil: 'pages/auth/_profile.scss',
+  pedidos: 'pages/_orders.scss',
 };
 const DESDE_SM = '@media (min-width: 480px)';
 const DESDE_MD = '@media (min-width: 768px)';
@@ -436,6 +437,31 @@ describe('Perfil (§4, §5.6 a §5.8)', () => {
 
   it('sem os apelidos da Brasa no perfil', () => {
     expect(css.perfil).not.toMatch(/--color-surface-2|--elev-1|--color-border|--color-info|--radius-|--color-ink-muted/);
+  });
+});
+
+// O histórico do perfil, numa página só dele
+describe('Meus pedidos', () => {
+  it('no ritmo do carrinho, com o cabeçalho que quebra com zoom', () => {
+    expect(valor(css.pedidos, '.orders-page', 'padding-block')).toBe('var(--space-5) var(--space-8)');
+    expect(valor(css.pedidos, '.orders-page', 'padding-top', DESDE_MD)).toBe('var(--space-7)');
+    expect(valor(css.pedidos, '.orders-page__header', 'flex-wrap')).toBe('wrap');
+  });
+
+  it('lista segmentada: bandeja low, cartões lowest, vão de 2 px e cantos 20/4 pela posição', () => {
+    expect(valor(css.pedidos, '.orders-page__lista', 'background')).toBe('var(--m3-surface-container-low)');
+    expect(valor(css.pedidos, '.orders-page__lista', 'gap')).toBe('var(--m3-vao-segmento)');
+    expect(valor(css.pedidos, '.order-card', 'background')).toBe('var(--m3-surface-container-lowest)');
+    expect(valor(css.pedidos, '.order-card:first-child', '--m3-item-canto-cima')).toBe('var(--m3-forma-l-aumentada)');
+    expect(valor(css.pedidos, '.order-card:last-child', '--m3-item-canto-baixo')).toBe('var(--m3-forma-l-aumentada)');
+    expect(valor(css.pedidos, '.order-card', 'border', CORES_FORCADAS)).toBe('1px solid CanvasText');
+  });
+
+  it('"Ver itens" com alvo de 44 px, o anel por dentro e a seta que troca sem transform', () => {
+    expect(valor(css.pedidos, '.order-card__summary', 'min-height')).toBe('var(--target-min)');
+    expect(valor(css.pedidos, '.order-card__summary:focus-visible', 'outline-offset')).toBe('calc(-1 * var(--focus-width))');
+    expect(valor(css.pedidos, '.order-card__details[open] .order-card__chevron--fechado', 'display')).toBe('none');
+    expect(css.pedidos).not.toMatch(/transform/);
   });
 });
 

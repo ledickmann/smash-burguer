@@ -6,21 +6,19 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import M3BarraFerramentas from '@/components/layout/M3BarraFerramentas.vue';
 import { useCartStore } from '@/stores/cart';
-import { useUserStore } from '@/stores/userStore';
 
 const Vazio = { render: () => null };
 const ICONE = { props: ['icon'], template: '<svg class="fa-stub" :data-icon="icon.join(\' \')" />' };
 
 let wrapper;
 
-async function montar(rota = '/', { sessao = false } = {}) {
+async function montar(rota = '/') {
   localStorage.clear();
   const pinia = createPinia();
   setActivePinia(pinia);
-  if (sessao) useUserStore().$patch({ isAuthenticated: true, user: { firstName: 'Maria' } });
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['/', '/menu', '/login', '/profile', '/cart'].map((path) => ({ path, component: Vazio })),
+    routes: ['/', '/menu', '/orders', '/cart'].map((path) => ({ path, component: Vazio })),
   });
   await router.push(rota);
   await router.isReady();
@@ -38,27 +36,25 @@ const fab = () => wrapper.find('a.m3-fab');
 afterEach(() => wrapper?.unmount());
 
 describe('M3BarraFerramentas', () => {
-  it('a nav tem Início, Cardápio e Entrar, cada um com ícone por nome e rótulo', async () => {
+  it('a nav tem Início, Cardápio e Pedidos, cada um com ícone por nome e rótulo', async () => {
     await montar('/');
     const links = nav().findAll('a');
-    expect(links.map((a) => a.text())).toEqual(['Início', 'Cardápio', 'Entrar']);
-    expect(links.map((a) => a.attributes('href'))).toEqual(['/', '/menu', '/login']);
-    expect(links.map((a) => a.find('.fa-stub').attributes('data-icon'))).toEqual(['fas house', 'fas utensils', 'fas user']);
-  });
-
-  it('com sessão, Perfil no lugar de Entrar', async () => {
-    await montar('/', { sessao: true });
-    expect(nav().findAll('a').map((a) => a.text())).toEqual(['Início', 'Cardápio', 'Perfil']);
+    expect(links.map((a) => a.text())).toEqual(['Início', 'Cardápio', 'Pedidos']);
+    expect(links.map((a) => a.attributes('href'))).toEqual(['/', '/menu', '/orders']);
+    expect(links.map((a) => a.find('.fa-stub').attributes('data-icon'))).toEqual(['fas house', 'fas utensils', 'fas receipt']);
   });
 
   it('só o item da rota atual tem aria-current="page"', async () => {
     await montar('/menu');
     expect(nav().findAll('a[aria-current="page"]').map((a) => a.text())).toEqual(['Cardápio']);
+    wrapper.unmount();
+    await montar('/orders');
+    expect(nav().findAll('a[aria-current="page"]').map((a) => a.text())).toEqual(['Pedidos']);
   });
 
   it('a ordem do Tab é a nav e depois o carrinho', async () => {
     await montar('/');
-    expect(wrapper.findAll('a').map((a) => a.attributes('href'))).toEqual(['/', '/menu', '/login', '/cart']);
+    expect(wrapper.findAll('a').map((a) => a.attributes('href'))).toEqual(['/', '/menu', '/orders', '/cart']);
   });
 
   it('o FAB se chama pelo contador, e o badge é aria-hidden', async () => {

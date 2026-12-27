@@ -10,7 +10,7 @@
 
 <script setup>
 defineProps({
-  // info: "Em preparo", "A caminho" e o "Recebido" do perfil; aviso: "Pendente"; sucesso: "Concluído"
+  // info: "Em preparo", "A caminho" e o "Recebido" de quem pediu; aviso: "Pendente"; sucesso: "Concluído"
   tom: {
     type: String,
     default: "info",

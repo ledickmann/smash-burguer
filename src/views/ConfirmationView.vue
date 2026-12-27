@@ -20,7 +20,7 @@
             </div>
             <div>
               <dt>Forma de pagamento</dt>
-              <dd>{{ order.paymentMethod }}</dd>
+              <dd>{{ paymentLabel(order.paymentMethod) }}</dd>
             </div>
           </dl>
         </div>
@@ -30,27 +30,50 @@
 
       <div class="confirmation-page__acoes">
         <BaseButton size="lg" to="/menu">Voltar ao cardápio</BaseButton>
-        <BaseButton variant="secondary" size="lg" to="/profile#seus-pedidos">Ver meus pedidos</BaseButton>
+        <BaseButton variant="secondary" size="lg" to="/orders">Ver meus pedidos</BaseButton>
+      </div>
+    </div>
+
+    <div v-else class="confirmation-page__coluna">
+      <h1 ref="titleRef" class="confirmation-page__title" tabindex="-1">Seu pedido</h1>
+      <div role="status" aria-atomic="true">
+        <p v-if="!result" class="confirmation-page__buscando">Buscando seu pedido…</p>
+        <EmptyState
+          v-else
+          :icon="result === 'ok' ? 'burger' : 'circle-exclamation'"
+          :title="result === 'ok' ? 'Não encontramos esse pedido' : 'Não conseguimos carregar o pedido agora'"
+          :text="result === 'ok' ? 'Cada pedido fica guardado por 7 dias.' : 'Tente de novo em instantes.'"
+        >
+          <template #action>
+            <BaseButton to="/orders">Ver meus pedidos</BaseButton>
+          </template>
+        </EmptyState>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
-import { useUserStore } from "@/stores/userStore";
+import { computed, onMounted, ref, watch } from "vue";
+import { useOrdersStore } from "@/stores/orders";
+import { paymentLabel } from "@/utils/paymentMethods";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
 import OrderSummary from "@/components/OrderSummary.vue";
 
-const userStore = useUserStore();
+const ordersStore = useOrdersStore();
 const titleRef = ref(null);
+const result = ref("");
 
-const order = computed(() =>
-  (userStore.orderHistory ?? []).find((item) => item.id === userStore.lastOrderId)
-);
+const order = computed(() => ordersStore.lastOrder);
 
-// O título recebe o foco ao montar
-onMounted(() => titleRef.value?.focus());
+const focusTitle = () => titleRef.value.focus();
+onMounted(async () => {
+  focusTitle();
+  if (!order.value) result.value = await ordersStore.fetchOrders();
+});
+// O pedido que chega troca o título focado por outro
+watch(order, focusTitle, { flush: "post" });
 </script>
 
 <style scoped lang="scss">

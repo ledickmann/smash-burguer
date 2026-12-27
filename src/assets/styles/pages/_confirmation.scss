@@ -48,6 +48,14 @@
   letter-spacing: var(--m3-headline-m-tracking);
 }
 
+.confirmation-page__buscando {
+  @include tipo(body-l);
+
+  margin-top: var(--space-3);
+  color: var(--m3-on-surface-variant);
+  letter-spacing: var(--m3-body-l-tracking);
+}
+
 // Os dois pares lado a lado; uma forma de pagamento longa desce para a linha de baixo
 .confirmation-page__dados {
   display: flex;

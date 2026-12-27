@@ -4,7 +4,6 @@ import { createApp } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import piniaPersist from 'pinia-plugin-persistedstate';
 import { createRouter, createMemoryHistory } from 'vue-router';
-import router from '../router';
 import TheNavbarAdmin from '../components/admin/layout/TheNavbarAdmin.vue';
 import UserProfileBar from '../components/admin/layout/navbar/UserProfileBar.vue';
 import { useCartStore } from '../stores/cart';
@@ -135,30 +134,11 @@ describe('estado salvo no localStorage', () => {
   });
 
   describe('sessão do cliente', () => {
-    beforeEach(() => {
-      // O scrollBehavior chama window.scrollTo, que o jsdom não implementa
-      vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-    });
-
-    it('com o histórico em null, abrir a confirmação volta ao cardápio sem erro', async () => {
+    it('com o histórico em null, começa com a lista vazia', () => {
       save(SESSION_KEY, session({ orderHistory: null }));
       loadPinia();
-      await router.push('/');
 
-      await router.push('/confirmation');
-
-      expect(router.currentRoute.value.path).toBe('/menu');
       expect(useUserStore().orderHistory).toEqual([]);
-    });
-
-    it('com o pedido salvo, a confirmação abre', async () => {
-      save(SESSION_KEY, session());
-      loadPinia();
-      await router.push('/');
-
-      await router.push('/confirmation');
-
-      expect(router.currentRoute.value.path).toBe('/confirmation');
     });
 
     it('pedido fora do formato sai do histórico, e o próximo número não repete um existente', () => {

@@ -1,6 +1,6 @@
 <!-- Carrinho (desenho do Carrinho, §3 e §5.1 a §5.5): o h1 na superfície; a lista numa bandeja
      surface-container-low de cantos concêntricos, nomeada por um h2 escondido; o resumo num contêiner
-     da página, com os CTAs de quem entrou ou do visitante. Sem itens, o EmptyState. -->
+     da página, com o CTA. Sem itens, o EmptyState. -->
 <template>
   <div class="cart-page container">
     <h1 ref="titleRef" class="cart-page__title" tabindex="-1">Seu carrinho</h1>
@@ -33,25 +33,7 @@
 
       <OrderSummary :items="cartStore.items" variant="cart" class="cart-page__resumo">
         <template #cta>
-          <template v-if="userStore.isAuthenticated">
-            <BaseButton size="lg" block to="/payment">Finalizar pedido</BaseButton>
-            <BaseButton variant="ghost" block to="/menu">Continuar comprando</BaseButton>
-          </template>
-
-          <!-- Visitante: links para entrar ou criar conta, voltando ao pagamento -->
-          <template v-else>
-            <p class="cart-page__notice">Entre para finalizar seu pedido.</p>
-            <BaseButton size="lg" block :to="{ path: '/login', query: { redirect: '/payment' } }">
-              Entrar e finalizar
-            </BaseButton>
-            <BaseButton
-              variant="secondary"
-              block
-              :to="{ path: '/register', query: { redirect: '/payment' } }"
-            >
-              Criar conta
-            </BaseButton>
-          </template>
+          <BaseButton size="lg" block to="/payment">Finalizar pedido</BaseButton>
         </template>
       </OrderSummary>
     </div>
@@ -61,7 +43,6 @@
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useCartStore } from "@/stores/cart";
-import { useUserStore } from "@/stores/userStore";
 import { useToastStore } from "@/stores/toast";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
@@ -69,7 +50,6 @@ import CartItem from "@/components/CartItem.vue";
 import OrderSummary from "@/components/OrderSummary.vue";
 
 const cartStore = useCartStore();
-const userStore = useUserStore();
 const toastStore = useToastStore();
 
 const titleRef = ref(null);

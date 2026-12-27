@@ -5,31 +5,31 @@
   <div class="payment-page container">
     <h1 class="payment-page__title">Finalizar pedido</h1>
 
+    <p class="payment-page__aviso">
+      <span class="payment-page__aviso-icone" aria-hidden="true">
+        <font-awesome-icon :icon="['fas', 'circle-info']" />
+      </span>
+      {{ AVISO_DEMONSTRACAO }}
+    </p>
+
     <div class="payment-page__layout">
       <div class="payment-page__sections">
         <section class="payment-page__secao" aria-labelledby="entrega-titulo">
           <h2 id="entrega-titulo">Entrega</h2>
 
-          <template v-if="address">
-            <address class="payment-page__address">
-              <span>{{ address.street }}</span>
-              <span>{{ address.neighborhood }}</span>
-              <span>{{ address.city }}/{{ address.state }}</span>
-              <span v-if="cep">CEP {{ cep }}</span>
-            </address>
-            <BaseButton variant="ghost" to="/profile" class="payment-page__alterar">Alterar no perfil</BaseButton>
-          </template>
+          <address class="payment-page__address">
+            <span v-for="line in ENDERECO_EXEMPLO" :key="line">{{ line }}</span>
+          </address>
+          <p class="payment-page__apoio">Endereço de exemplo: você não precisa informar o seu.</p>
 
-          <!-- Sem papel ARIA: o aviso já está na página ao carregar, e a frase volta como ajuda do CTA -->
-          <div v-else class="payment-page__aviso">
-            <p class="payment-page__aviso-texto">
-              <span class="payment-page__aviso-icone" aria-hidden="true">
-                <font-awesome-icon :icon="['fas', 'circle-exclamation']" />
-              </span>
-              Cadastre um endereço para receber o pedido.
-            </p>
-            <BaseButton size="sm" to="/profile">Adicionar endereço</BaseButton>
-          </div>
+          <FormGroup
+            id="customerName"
+            v-model="customerName"
+            label="Como podemos chamar você?"
+            helper="Opcional, até 40 caracteres."
+            maxlength="40"
+            autocomplete="given-name"
+          />
         </section>
 
         <section class="payment-page__secao">
@@ -38,7 +38,7 @@
         </section>
       </div>
 
-      <OrderSummary :items="cartStore.items" variant="compact" class="payment-page__resumo">
+      <OrderSummary :items="items" variant="compact" class="payment-page__resumo">
         <template #cta>
           <BaseButton
             class="payment-page__cta"
@@ -51,10 +51,10 @@
           >
             <template v-if="submitting">Enviando pedido…</template>
             <template v-else>
-              Confirmar pedido · <span class="tabular">{{ formatPrice(cartStore.subtotal) }}</span>
+              Confirmar pedido · <span class="tabular">{{ formatPrice(total) }}</span>
             </template>
           </BaseButton>
-          <p v-if="!canSubmit" id="pagamento-ajuda" class="payment-page__help">{{ helpText }}</p>
+          <p v-if="!canSubmit" id="pagamento-ajuda" class="payment-page__help">Escolha uma forma de pagamento</p>
         </template>
       </OrderSummary>
     </div>
@@ -65,86 +65,113 @@
 import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useCartStore } from "@/stores/cart";
-import { useUserStore } from "@/stores/userStore";
+import { useOrdersStore } from "@/stores/orders";
 import { useToastStore } from "@/stores/toast";
 import { formatPrice } from "@/utils/formatters";
-import { maskCEP } from "@/utils/masks";
+import { AVISO_DEMONSTRACAO, ENDERECO_EXEMPLO } from "@/utils/textosLoja";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import FormGroup from "@/components/FormGroup.vue";
 import OrderSummary from "@/components/OrderSummary.vue";
-import PaymentMethodPicker, { PAYMENT_METHODS } from "@/components/PaymentMethodPicker.vue";
+import PaymentMethodPicker from "@/components/PaymentMethodPicker.vue";
 
-// Espera simulada, igual à da autenticação
-const SUBMIT_DELAY = 800;
+// Por retorno do servidor ou, no `limit`, pelo motivo
+const MESSAGES = {
+  invalid: "Um item do carrinho não pôde ser lido. Remova-o e adicione de novo.",
+  visitor: "Você já fez 10 pedidos hoje nesta demonstração.",
+  lines: "Este pedido passa de 20 itens diferentes. Tire algum para continuar.",
+  total: "A demonstração está cheia agora. Tente mais tarde.",
+  busy: "Muitos pedidos desta rede agora. Tente de novo em alguns minutos.",
+  offline: "Não conseguimos enviar o pedido agora. Seu carrinho está guardado. Tente de novo em instantes.",
+};
+
+const unavailableMessage = (names) => {
+  const list = new Intl.ListFormat("pt-BR").format(names.map((name) => `“${name}”`));
+  return names.length === 1
+    ? `${list} saiu do cardápio. Remova o item do carrinho para continuar.`
+    : `${list} saíram do cardápio. Remova esses itens do carrinho para continuar.`;
+};
 
 const router = useRouter();
 const cartStore = useCartStore();
-const userStore = useUserStore();
+const ordersStore = useOrdersStore();
 const toastStore = useToastStore();
 
-const paymentMethod = ref("");
+// Um envio sem resposta volta como estava: com outra forma ou outro nome, seria um segundo pedido
+const paymentMethod = ref(ordersStore.pending?.paymentMethod ?? "");
+const customerName = ref(ordersStore.pending?.customerName ?? "");
 const submitting = ref(false);
 
-const address = computed(() => {
-  const saved = userStore.user?.address;
-  return saved?.street ? saved : null;
-});
-const cep = computed(() => maskCEP(userStore.user?.CEP ?? ""));
+// Itens e total do servidor, quando os dele são outros. Ficam fora do carrinho, que voltaria aos do site
+const quote = ref(null);
+const items = computed(() => quote.value?.items ?? cartStore.items);
+const total = computed(() => quote.value?.total ?? cartStore.subtotal);
 
-const canSubmit = computed(() => Boolean(paymentMethod.value && address.value));
-const helpText = computed(() =>
-  address.value ? "Escolha uma forma de pagamento" : "Cadastre um endereço para receber o pedido."
-);
+const canSubmit = computed(() => Boolean(paymentMethod.value));
 
-// Quem sai da tela durante a espera desiste do pedido: ele não é fechado depois
 let left = false;
 onBeforeUnmount(() => {
   left = true;
 });
 
+let noticeId = null;
+// Sem prazo: a instrução só está no aviso
+const notify = (message, variant = "error") => {
+  noticeId = toastStore.show({ message, variant, duration: 0 });
+};
+// O CTA focado sobe para fora de baixo do aviso, pela reserva do AppToast. O jsdom não tem scrollIntoView
+const revealFocus = async () => {
+  await nextTick();
+  document.activeElement?.scrollIntoView?.({ block: "nearest" });
+};
+
 const submit = async () => {
   if (!canSubmit.value || submitting.value) return;
-  submitting.value = true;
-  await new Promise((resolve) => setTimeout(resolve, SUBMIT_DELAY));
-  if (left) return;
+  toastStore.dismiss(noticeId);
 
-  // O pedido leva os preços do cardápio, e não os guardados no carrinho. Se algum mudou ou
-  // uma linha saiu, a pessoa confere o total novo antes de confirmar
-  if (cartStore.syncWithCatalog()) {
-    submitting.value = false;
-    const aviso = {
-      message: "O carrinho foi atualizado com o cardápio. Confira o pedido antes de confirmar.",
-      variant: "info",
-    };
-    // Carrinho vazio: os 4 s de sempre, que sobrevivem à troca de rota (um aviso sem prazo sairia
-    // nela); o carrinho vazio mostra o estado
+  // Refeita depois do total do servidor, a conferência com o cardápio do site desfaria o valor novo
+  if (!quote.value && cartStore.syncWithCatalog()) {
+    const message = "O carrinho foi atualizado com o cardápio. Confira o pedido antes de confirmar.";
     if (!cartStore.items.length) {
-      toastStore.show(aviso);
+      // Com prazo, porque um aviso sem prazo sai na troca de rota
+      toastStore.show({ message, variant: "info" });
       router.push("/cart");
       return;
     }
-    // A tela continua: sem prazo, porque a instrução de conferir só está no aviso
-    toastStore.show({ ...aviso, duration: 0 });
-    // Com o aviso na tela, o scroll-padding soma a reserva dele (AppToast): o elemento focado (o CTA,
-    // pelo teclado) rola para fora de baixo do aviso. O jsdom não tem scrollIntoView
-    await nextTick();
-    document.activeElement?.scrollIntoView?.({ block: "nearest" });
+    notify(message, "info");
+    await revealFocus();
     return;
   }
 
-  const method = PAYMENT_METHODS.find((option) => option.value === paymentMethod.value);
-  // O histórico não guarda a imagem: o resumo do pedido não a mostra, e uma imagem enviada
-  // pelo painel (data URL) ocuparia a cota do localStorage a cada pedido
-  // eslint-disable-next-line no-unused-vars
-  const items = cartStore.items.map(({ image, ...item }) => item);
-  userStore.placeOrder({
-    items,
-    total: cartStore.subtotal,
-    paymentMethod: method.label,
-    address: { ...address.value, CEP: userStore.user?.CEP ?? "" },
+  submitting.value = true;
+  const response = await ordersStore.placeOrder({
+    items: items.value,
+    total: total.value,
+    paymentMethod: paymentMethod.value,
+    customerName: customerName.value,
   });
-  cartStore.clearCart();
+  if (left) return;
+
+  if (response.result === "created") {
+    // O carrinho já esvaziou: até a confirmação abrir, a tela segue com o pedido e o botão ocupado
+    quote.value = response.order;
+    router.push("/confirmation");
+    return;
+  }
+
   submitting.value = false;
-  router.push("/confirmation");
+  if (response.result === "unavailable" || response.result === "invalid") {
+    // Depois da troca de rota, que tira os avisos sem prazo
+    await router.push("/cart");
+    notify(response.names ? unavailableMessage(response.names) : MESSAGES.invalid);
+    return;
+  }
+  if (response.result === "total_changed") {
+    quote.value = response;
+    notify(`O total mudou para ${formatPrice(response.total)}. Confira e confirme de novo.`, "info");
+  } else {
+    notify(MESSAGES[response.reason ?? response.result]);
+  }
+  await revealFocus();
 };
 </script>
 

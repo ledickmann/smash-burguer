@@ -93,13 +93,13 @@ export const PARES_HOME = [
   { frente: "m3-on-primary-container", fundo: "m3-primary-container", minimo: 4.5, onde: "ícone do FAB, face Adicionado e, abaixo de md, título e texto do hero no contêiner; h1, ícone e dados da faixa da confirmação" },
   { frente: "m3-primary", fundo: "m3-primary-container", minimo: 3, onde: "borda do disco do hero e, abaixo de md, do Ver cardápio filled contra o contêiner" },
   { frente: "m3-secondary", fundo: "m3-primary-container", minimo: 3, onde: "anel de foco no FAB e, abaixo de md, no Ver cardápio do hero; anel no h1 da confirmação" },
-  { frente: "m3-on-primary", fundo: "m3-primary", minimo: 4.5, onde: "título e texto dentro do disco do hero (a partir de md), Adicionar e Ver cardápio filled (abaixo de md); rótulo da categoria marcada e check do checkbox; check do rádio marcado e rótulo do Adicionar endereço" },
+  { frente: "m3-on-primary", fundo: "m3-primary", minimo: 4.5, onde: "título e texto dentro do disco do hero (a partir de md), Adicionar e Ver cardápio filled (abaixo de md); rótulo da categoria marcada e check do checkbox; check do rádio marcado" },
   { frente: "m3-on-primary", fundo: "m3-primary", minimo: 3, onde: "anel de foco dentro do disco do hero e anel interno da categoria marcada" },
   { frente: "m3-secondary-container", fundo: "m3-primary", minimo: 3, onde: "contêiner do Ver cardápio tonal contra o disco do hero" },
   { frente: "m3-on-secondary-container", fundo: "m3-secondary-container-hover", minimo: 4.5, onde: "Ver cardápio tonal no hover" },
   { frente: "m3-on-secondary-container", fundo: "m3-secondary-container-pressed", minimo: 4.5, onde: "Ver cardápio tonal pressionado; forma de pagamento marcada pressionada; item atual da navegação do painel pressionado" },
-  { frente: "m3-on-primary", fundo: "m3-primary-hover", minimo: 4.5, onde: "Adicionar e categoria marcada no hover; Adicionar endereço no hover" },
-  { frente: "m3-on-primary", fundo: "m3-primary-pressed", minimo: 4.5, onde: "Adicionar e categoria marcada pressionados; Adicionar endereço pressionado" },
+  { frente: "m3-on-primary", fundo: "m3-primary-hover", minimo: 4.5, onde: "Adicionar e categoria marcada no hover" },
+  { frente: "m3-on-primary", fundo: "m3-primary-pressed", minimo: 4.5, onde: "Adicionar e categoria marcada pressionados" },
 
   // Feed (filled card em surface-container-highest) e folha de ingredientes
   { frente: "m3-on-surface", fundo: "m3-surface-container-highest", minimo: 4.5, onde: "nome e preço no card" },
@@ -111,9 +111,9 @@ export const PARES_HOME = [
 
   // Listas segmentada e agrupada
   { frente: "m3-on-surface", fundo: "m3-surface-container-low", minimo: 4.5, onde: "h2 e h3 das duas listas; títulos do resumo e das seções do carrinho e do pagamento, endereço e Total; valor e rótulo do campo, contorno no hover, h1 do painel, h2 do perfil e link do rodapé do painel; título, textos e campos do sheet abaixo de md" },
-  { frente: "m3-on-surface-variant", fundo: "m3-surface-container-low", minimo: 4.5, onde: "aviso de lista vazia nas bebidas e sobremesas; Subtotal, linhas do resumo compacto, ajuda do CTA do pagamento e aviso do visitante no carrinho; placeholder, ajuda, seta e botão de mostrar a senha do campo, frase do rodapé do painel, texto de exclusão e contorno do campo com prefers-contrast: more; itens da gaveta do painel e texto do bloco do admin de teste; descrição, ajuda e ícone do Fechar no sheet abaixo de md" },
+  { frente: "m3-on-surface-variant", fundo: "m3-surface-container-low", minimo: 4.5, onde: "aviso de lista vazia nas bebidas e sobremesas; Subtotal, linhas do resumo compacto, ajuda do CTA e apoio do endereço no pagamento; placeholder, ajuda, seta e botão de mostrar a senha do campo, frase do rodapé do painel, texto de exclusão e contorno do campo com prefers-contrast: more; itens da gaveta do painel e texto do bloco do admin de teste; descrição, ajuda e ícone do Fechar no sheet abaixo de md" },
   { frente: "m3-on-surface-variant", fundo: "m3-surface", minimo: 4.5, onde: "aviso de lista vazia no feed e frase dos Adicionais; frase do Cardápio e texto do EmptyState; itens da coluna do painel, ícones da barra, lupa e placeholder da busca, seta dos filtros e linha do resultado da busca" },
-  { frente: "m3-on-surface", fundo: "m3-surface-container-lowest", minimo: 4.5, onde: "título e preço dos itens das listas; ingredientes e adicionais do modal; nome e total do item do carrinho e nome da forma de pagamento; número, total e resumo do pedido no perfil" },
+  { frente: "m3-on-surface", fundo: "m3-surface-container-lowest", minimo: 4.5, onde: "título e preço dos itens das listas; ingredientes e adicionais do modal; nome e total do item do carrinho e nome da forma de pagamento; número, total e resumo do pedido no perfil e em Meus pedidos" },
   { frente: "m3-on-surface-variant", fundo: "m3-surface-container-lowest", minimo: 4.5, onde: "apoio e descrição dos itens; acréscimo dos adicionais, ingrediente removido, legenda do montador e contorno do checkbox; detalhes do item do carrinho, descrição e ícone da forma de pagamento e contorno do rádio desmarcado; data, contagem e detalhes do pedido no perfil" },
   { frente: "m3-secondary", fundo: "m3-surface-container-lowest", minimo: 3, onde: "anel de foco interno nos itens e nas linhas de ingrediente; anel interno da forma de pagamento desmarcada e anel nos controles do item do carrinho; anel interno do Ver itens" },
   { frente: "m3-on-tertiary-container", fundo: "m3-tertiary-container", minimo: 3, onde: "ícone do horário" },
@@ -128,8 +128,8 @@ export const PARES_OUTRAS_TELAS = [
   { frente: "m3-on-error-container", fundo: "m3-error-container", minimo: 4.5, onde: "texto do banner de erro do login, do cadastro e do diálogo de exclusão da conta" },
   { frente: "m3-error", fundo: "m3-error-container", minimo: 4.5, onde: "ícone do banner de erro do login, do cadastro e do diálogo de exclusão da conta" },
   { frente: "m3-sucesso", fundo: "m3-sucesso-container", minimo: 4.5, onde: "rótulo de status (M3RotuloStatus) Concluído" },
-  { frente: "m3-aviso", fundo: "m3-aviso-container", minimo: 4.5, onde: "rótulo de status (M3RotuloStatus) Pendente; texto e ícone do aviso sem endereço no pagamento e do aviso de conta salva" },
-  { frente: "m3-info", fundo: "m3-info-container", minimo: 4.5, onde: "rótulo de status (M3RotuloStatus) Em preparo, A caminho e Recebido (no perfil)" },
+  { frente: "m3-aviso", fundo: "m3-aviso-container", minimo: 4.5, onde: "rótulo de status (M3RotuloStatus) Pendente; texto e ícone do aviso de demonstração no pagamento e do aviso de conta salva" },
+  { frente: "m3-info", fundo: "m3-info-container", minimo: 4.5, onde: "rótulo de status (M3RotuloStatus) Em preparo, A caminho e Recebido (em Meus pedidos)" },
   { frente: "m3-inverse-on-surface", fundo: "m3-inverse-surface", minimo: 4.5, onde: "aviso (toast): texto, ícone de erro e Fechar aviso; anel interno dos botões do aviso" },
 ];
 
@@ -177,13 +177,9 @@ export const PARES_CARDAPIO = [
 // 6. Os do Carrinho, do Pagamento e da Confirmação (etapa 7; docs/direcoes/desenho/carrinho-pagamento.md,
 // §8). Os que só ganham uso estão nos grupos acima, com o "onde" ampliado.
 export const PARES_CARRINHO = [
-  { frente: "m3-primary", fundo: "m3-surface-container-low", minimo: 4.5, onde: "text buttons Continuar comprando e Alterar no perfil; o filled contra o resumo e as seções, o painel do login e o perfil; contorno, rótulo e cursor do campo com foco; Voltar à loja do login do admin" },
+  { frente: "m3-primary", fundo: "m3-surface-container-low", minimo: 4.5, onde: "o filled contra o resumo e as seções, o painel do login e o perfil; contorno, rótulo e cursor do campo com foco; Voltar à loja do login do admin" },
   { frente: "m3-primary", fundo: "m3-camada-primary-pressionada", sobre: "m3-surface-container-low", minimo: 4.5, onde: "text button pressionado sobre o resumo e as seções; Voltar à loja do login do admin pressionado" },
   { frente: "m3-secondary", fundo: "m3-surface-container-low", minimo: 3, onde: "anel de foco no resumo e nas seções do pagamento; nos campos, botões e links do painel e do perfil" },
-  { frente: "m3-secondary", fundo: "m3-aviso-container", minimo: 3, onde: "anel do Adicionar endereço dentro do aviso" },
-  { frente: "m3-primary", fundo: "m3-aviso-container", minimo: 3, onde: "contêiner do filled S Adicionar endereço contra o aviso" },
-  { frente: "m3-primary-hover", fundo: "m3-aviso-container", minimo: 3, onde: "contêiner do Adicionar endereço no hover" },
-  { frente: "m3-primary-pressed", fundo: "m3-aviso-container", minimo: 3, onde: "contêiner do Adicionar endereço pressionado" },
   { frente: "m3-error", fundo: "m3-surface-container-lowest", minimo: 4.5, onde: "Remover sobre o item do carrinho" },
   { frente: "m3-primary", fundo: "m3-secondary-container", minimo: 3, onde: "controle marcado contra a forma de pagamento marcada" },
   { frente: "m3-primary", fundo: "m3-secondary-container-pressed", minimo: 3, onde: "controle marcado com a forma de pagamento pressionada" },
