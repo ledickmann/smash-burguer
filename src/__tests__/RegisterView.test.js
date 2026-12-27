@@ -66,12 +66,12 @@ describe('RegisterView', () => {
     expect(wrapper.find('button[type="submit"]').attributes('aria-describedby')).toBe('aviso-conta-salva');
   });
 
-  it('avisa no campo que o CEP é consultado no ViaCEP antes de enviá-lo', async () => {
+  it('avisa no campo que o CEP é consultado no ViaCEP ou na BrasilAPI antes de enviá-lo', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const wrapper = await mountRegister();
 
-    expect(wrapper.find('#CEP-ajuda').text()).toContain('ViaCEP');
+    expect(wrapper.find('#CEP-ajuda').text()).toContain('ViaCEP ou na BrasilAPI');
     expect(wrapper.find('#CEP').attributes('aria-describedby')).toContain('CEP-ajuda');
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -115,9 +115,9 @@ describe('RegisterView', () => {
     expect(register).toHaveBeenCalledTimes(1);
   });
 
-  it('com o ViaCEP sem resposta, a consulta desiste em 8 s, mostra o erro e o envio volta a funcionar', async () => {
+  it('com os dois serviços sem resposta, a consulta desiste em 8 s, mostra o erro e o envio volta a funcionar', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    // O primeiro CEP nunca responde: só termina se a própria consulta for cancelada
+    // O primeiro CEP nunca responde, no ViaCEP nem na BrasilAPI: só termina se a própria consulta for cancelada
     vi.stubGlobal(
       'fetch',
       vi.fn((url, { signal } = {}) =>
@@ -145,6 +145,36 @@ describe('RegisterView', () => {
     await vi.advanceTimersByTimeAsync(1000);
     await vi.waitFor(() => expect(localStorage.getItem(ACCOUNT_KEY)).not.toBeNull());
     expect(JSON.parse(localStorage.getItem(ACCOUNT_KEY)).address).toMatchObject({ street: 'Praça da Sé' });
+  });
+
+  it('com o ViaCEP fora do ar, a conta é criada com o endereço da BrasilAPI', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url) =>
+        url.includes('viacep.com.br')
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : Promise.resolve({
+              status: 200,
+              json: async () => ({ street: 'Praça da Sé', neighborhood: 'Sé', city: 'São Paulo', state: 'SP' }),
+            })
+      )
+    );
+    const wrapper = await mountRegister();
+    await fillForm(wrapper);
+    await wrapper.find('#CEP').setValue('01001000');
+    await flushPromises();
+    expect(wrapper.find('#CEP-ajuda').text()).toContain('Praça da Sé, Sé — São Paulo/SP');
+
+    await wrapper.find('form').trigger('submit');
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.waitFor(() => expect(localStorage.getItem(ACCOUNT_KEY)).not.toBeNull());
+    expect(JSON.parse(localStorage.getItem(ACCOUNT_KEY)).address).toEqual({
+      street: 'Praça da Sé',
+      neighborhood: 'Sé',
+      city: 'São Paulo',
+      state: 'SP',
+    });
   });
 
   it('com CEP único da cidade (sem rua), pede a rua e só cria a conta com ela', async () => {

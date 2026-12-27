@@ -191,7 +191,7 @@ const form = ref({
   dateOfBirth: "",
   phone: "",
   CEP: "",
-  address: null, // Armazena os dados do endereço retornados pela API viaCEP
+  address: null, // Endereço que a consulta do CEP trouxe
 });
 
 // O app guarda uma conta só: criar outra apaga a que já está salva
@@ -241,7 +241,7 @@ const cepError = computed(() => errors.CEP || cep.error.value);
 const cepHelper = computed(() => {
   if (cep.loading.value) return "Buscando endereço…";
   const address = form.value.address;
-  if (!address) return "Consultamos o CEP no ViaCEP para preencher o endereço.";
+  if (!address) return "Consultamos o CEP no ViaCEP ou na BrasilAPI para preencher o endereço.";
   const city = `${address.city}/${address.state}`;
   return manual.value.street
     ? `${city}. Este CEP vale para a cidade toda: informe a rua.`

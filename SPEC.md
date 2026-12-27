@@ -864,12 +864,12 @@ Resolve [HIE-02].
   | CEP | "00000-000" |
 
 - **CEP:**
-  - antes da consulta, a ajuda avisa "Consultamos o CEP no ViaCEP para preencher o endereço."; depois, mostra o endereço encontrado;
+  - antes da consulta, a ajuda avisa "Consultamos o CEP no ViaCEP ou na BrasilAPI para preencher o endereço."; depois, mostra o endereço encontrado;
   - durante a consulta, o campo mostra a ajuda "Buscando endereço…" com spinner;
   - a mensagem de erro distingue "CEP não encontrado." de "Não foi possível consultar o CEP agora. Tente de novo.";
   - trocar o CEP descarta na hora o endereço do anterior, e o envio espera a consulta em andamento;
-  - (dez/2026) sem resposta do ViaCEP em 8 s, a consulta é cancelada e vale a mensagem "Não foi possível consultar o CEP agora. Tente de novo.";
-  - (nov/2026) CEP que vale para a cidade toda (o ViaCEP devolve rua e bairro vazios): a ajuda diz "Cidade/UF. Este CEP vale para a cidade toda: informe a rua.", e aparecem os campos "Rua e número" (obrigatório, com o erro conferido a cada digitação) e "Bairro".
+  - (dez/2026) se o ViaCEP falhar ou não responder em 4 s, a consulta passa à BrasilAPI, com mais 4 s; só com as duas sem resposta vale a mensagem "Não foi possível consultar o CEP agora. Tente de novo.". O "CEP não encontrado." do ViaCEP não passa à BrasilAPI, que aceita alguns CEPs que não existem;
+  - (nov/2026) CEP que vale para a cidade toda (a consulta devolve rua e bairro vazios): a ajuda diz "Cidade/UF. Este CEP vale para a cidade toda: informe a rua.", e aparecem os campos "Rua e número" (obrigatório, com o erro conferido a cada digitação) e "Bairro".
 - **Máscaras e validações (nov/2026):** celular e CEP mascarados durante a digitação, sem guardar dígito a mais; data de nascimento real, de 1900 até hoje; e-mail aceita `+`.
 - **Conta já salva:** o app guarda uma conta só por navegador.
   - Quando já existe uma, a tela mostra o aviso "Já existe uma conta salva neste navegador. Se você criar outra, a anterior será apagada.", com a borda esquerda `--color-warning` e o fundo `--color-warning-soft`.
@@ -888,7 +888,7 @@ Resolve [HIE-02].
 - **Layout:** 1 coluna na base; a partir de `lg`, 2 colunas: "Seus dados" (5/12) e "Seus pedidos" (7/12).
 - **Seus dados:** formulário com `FormGroup`.
   - Nome, sobrenome, e-mail, celular e CEP têm a mesma validação do cadastro, com o erro no campo e o foco no primeiro erro.
-  - Rua, bairro, cidade e UF são `readonly` de verdade, preenchidos pelo CEP. A ajuda do CEP avisa "Consultamos o CEP no ViaCEP para preencher rua, bairro, cidade e UF.". Trocar o CEP apaga esses campos até a consulta responder, e o envio espera a consulta em andamento: um CEP nunca é salvo sem o endereço dele. (Em nov/2026: com CEP único da cidade, "Rua e número" e "Bairro" ficam editáveis, e a rua é obrigatória; ao abrir, a tela consulta o CEP salvo para saber se a rua veio dele.)
+  - Rua, bairro, cidade e UF são `readonly` de verdade, preenchidos pelo CEP. A ajuda do CEP avisa "Consultamos o CEP no ViaCEP ou na BrasilAPI para preencher rua, bairro, cidade e UF.". Trocar o CEP apaga esses campos até a consulta responder, e o envio espera a consulta em andamento: um CEP nunca é salvo sem o endereço dele. (Em nov/2026: com CEP único da cidade, "Rua e número" e "Bairro" ficam editáveis, e a rua é obrigatória; ao abrir, a tela consulta o CEP salvo para saber se a rua veio dele.)
   - Botão "Salvar alterações" secundário, com `loading` e toast de sucesso ou erro.
 - **Excluir conta:** no fim de "Seus dados", depois de uma linha, o botão ghost "Excluir conta" (`iconStart="trash-can"`).
   - Ele abre um `BaseDialog` "Excluir conta?", com os botões "Cancelar" (secundário) e "Excluir conta" (`danger`, com `loading` "Excluindo…").

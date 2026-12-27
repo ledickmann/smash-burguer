@@ -1,4 +1,4 @@
-// Endereço que a consulta do CEP não completou. Cidades pequenas têm um CEP só, e o ViaCEP
+// Endereço que a consulta do CEP não completou. Cidades pequenas têm um CEP só, e a consulta
 // devolve rua e bairro vazios: a pessoa preenche o que faltou, e a rua passa a ser
 // obrigatória (sem ela, o pagamento não tem para onde entregar).
 import { ref, watch } from "vue";
