@@ -1,6 +1,6 @@
 # Smash Burger
 
-[![Deploy no GitHub Pages](https://github.com/ldickmann/smash-burguer/actions/workflows/deploy.yml/badge.svg)](https://github.com/ldickmann/smash-burguer/actions/workflows/deploy.yml)
+[![Deploy no GitHub Pages](https://github.com/ledickmann/smash-burguer/actions/workflows/deploy.yml/badge.svg)](https://github.com/ledickmann/smash-burguer/actions/workflows/deploy.yml)
 
 Front-end de delivery de hambúrgueres artesanais feito em Vue 3, com:
 
@@ -11,7 +11,7 @@ Front-end de delivery de hambúrgueres artesanais feito em Vue 3, com:
 
 É um projeto de portfólio sem back-end. Contas, carrinho e pedidos ficam no `localStorage` do navegador, e login e pagamento são simulados.
 
-**Demonstração:** [ldickmann.github.io/smash-burguer](https://ldickmann.github.io/smash-burguer/)
+**Demonstração:** [ledickmann.github.io/smash-burguer](https://ledickmann.github.io/smash-burguer/)
 
 <p align="center">
   <img src="docs/screenshots/home-desktop.webp" alt="Home no desktop: chamada &quot;Smash na chapa, entregue quente&quot; ao lado da foto de um hambúrguer" width="100%">
@@ -102,7 +102,7 @@ Os indicadores, os relatórios e os pedidos iniciais são dados de exemplo; veja
 ### Passo a passo
 
 ```bash
-git clone https://github.com/ldickmann/smash-burguer.git
+git clone https://github.com/ledickmann/smash-burguer.git
 cd smash-burguer
 corepack enable       # passa a usar a versão do Yarn definida no projeto
 yarn install
@@ -254,4 +254,4 @@ Para publicar um fork com outro nome de repositório, ajuste o `base` no `vite.c
 
 ## Autor
 
-**Lucas Elias Dickmann**: [LinkedIn](https://www.linkedin.com/in/lucas-dickmann) · [GitHub](https://github.com/ldickmann)
+**Lucas Elias Dickmann**: [LinkedIn](https://www.linkedin.com/in/lucas-dickmann) · [GitHub](https://github.com/ledickmann)

@@ -17,7 +17,7 @@ defineProps({
 
 <template>
   <div class="ldk-encaixe" :data-tom="tom">
-    <a class="ldk-encaixe__l" href="https://github.com/ldickmann" target="_blank" rel="noopener nofollow">
+    <a class="ldk-encaixe__l" href="https://github.com/ledickmann" target="_blank" rel="noopener nofollow">
       <svg class="ldk-encaixe__m" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
         <path class="ldk-encaixe__i" d="M21 7 V45 a9 12 0 0 1 -18 0 a9 12 0 0 1 18 0 V57 H43 V7 V31 L61 8 L43 31 L61 57" pathLength="100"/>
         <path class="ldk-encaixe__p ldk-encaixe__d" d="M21 7 V45 a9 12 0 0 1 -18 0 a9 12 0 0 1 18 0 V57 H43 V7 V31 L61 8 L43 31 L61 57" pathLength="100"/>
