@@ -557,7 +557,7 @@ Props copiadas do código. A produção recebe **cópias** dos componentes, das 
 
 - **Substitui:** o menu do `TheNavbar` (botão de menu e painel) e o `CartBadge.vue`.
 - **Props:** `inicio: { type: String, required: true }`. Usa `useLinksPrincipais(inicio)` e `useContadorCarrinho()`.
-- **Estrutura:** `div.m3-ferramentas` → `nav[aria-label="Principal"]` com `ul.m3-pilula[role=list]` (Início, Cardápio, Entrar ou Perfil, cada um com ícone e rótulo) e `RouterLink.m3-fab[to="/cart"]` com `span.m3-badge[aria-hidden]`.
+- **Estrutura:** `div.m3-ferramentas` → `nav[aria-label="Principal"]` com `ul.m3-pilula[role=list]` (Início, Cardápio e, desde a fase 2a do plano de evolução, Pedidos no lugar de Entrar ou Perfil, cada um com ícone e rótulo) e `RouterLink.m3-fab[to="/cart"]` com `span.m3-badge[aria-hidden]`.
 - **Padrão:** toolbar flutuante com FAB [57], recorrente em apps publicados do Google [83][81][67]. O uso como navegação é disputado [83]: os rótulos ficam sempre à vista [26], e a pílula se ancora no topo a partir de `lg`.
 - **Medidas:** abaixo de `md`, pílula de 64 px com itens de 56 px de altura (ícone de 24 px sobre o rótulo label-m) e FAB de 56 px em `--m3-forma-l`; de `md` a `lg`, itens de 48 px com ícone de 20 px ao lado do rótulo label-l; a partir de `lg`, itens de 44 px, pílula ancorada e FAB de 48 px em `--m3-forma-m`, sem elevação.
 - **Estados:** §6. O item atual (`aria-current="page"`) fica em `secondary-container` [83].
@@ -646,7 +646,7 @@ Props copiadas do código. A produção recebe **cópias** dos componentes, das 
 |---|---|---|
 | `compartilhado/useCartaoProduto.js` | `src/composables/useCartaoProduto.js` | A mesma lógica do `ProductCard`; o retorno dura `--dur-base` + `--dur-hold` |
 | `compartilhado/useContadorCarrinho.js` | `src/composables/useContadorCarrinho.js` | A mesma lógica do `CartBadge`; na cópia, `digitos` e `sentido` saem com o odômetro |
-| `compartilhado/useLinksPrincipais.js` | `src/composables/useLinksPrincipais.js` | Início, Cardápio, Entrar ou Perfil |
+| `compartilhado/useLinksPrincipais.js` | `src/composables/useLinksPrincipais.js` | Início, Cardápio, Entrar ou Perfil (Pedidos desde a fase 2a; a do acervo não mudou) |
 | `compartilhado/usePersonalizar.js` | `src/composables/usePersonalizar.js` | Na produção, o `provide` fica nas views que renderizam o `ModalAdditional` (Home e Cardápio), e não na `MolduraDirecao` |
 | `compartilhado/useCardapio.js` | `src/composables/useCardapio.js` | Só `useCardapio` é usado pelo material (o `contar` ficou sem uso na Home desde a etapa 5a; a limpeza decide) |
 | `compartilhado/dados.js` | `src/utils/` (nome a decidir) | A cópia passa a ser a fonte única dos textos da loja; o original do acervo continua sendo uma cópia |
@@ -1180,13 +1180,13 @@ O roteiro da §13.4 do `SPEC.md`, em 390 e repetindo em 1440, com estas trocas:
 - **Adicionar pela Home:** clicar na metade de trás do split do Cheese Bacon abre a folha com os ingredientes reais (`aria-expanded="true"`); Esc fecha e devolve o foco à metade de trás. Clicar em "Adicionar Cheese Bacon" abre o modal com `:modal === true`.
 - **Retorno:** ao confirmar, o foco está na frente do split, que tem `data-adicionado="true"` e a face "Adicionado"; o badge do FAB mostra "1"; o FAB se chama "Carrinho, 1 item"; a região viva contém "Cheese Bacon adicionado ao carrinho".
 - **Bebida pela lista:** na etapa "Quantidade e remoção", a bebida entra pela lista segmentada da Home ("Adicionar Coca Cola Lata"), e não pelo cardápio.
-- **Navegação:** Início, Cardápio e Entrar/Perfil pela pílula; o carrinho pelo FAB. Em 390, a pílula fica visível o tempo todo.
+- **Navegação:** Início, Cardápio e Pedidos pela pílula; o carrinho pelo FAB. Em 390, a pílula fica visível o tempo todo.
 - **O resto** (carrinho, login com senha errada e certa, pagamento, confirmação, perfil, sair e entrar, quantidade, remoção com "Desfazer" e rotas protegidas) segue o roteiro de lá.
 
 ### 13.5 Teclado
 
 O roteiro da §13.5 do `SPEC.md`, com estas trocas:
-- a ordem do Tab no topo é skip link, marca, Início, Cardápio, Entrar ou Perfil, carrinho e `main`, nas duas larguras;
+- a ordem do Tab no topo é skip link, marca, Início, Cardápio, Pedidos, carrinho e `main`, nas duas larguras;
 - todo controle mostra o anel de 3 px; nos itens encostados, por dentro;
 - Enter e Espaço na metade de trás abrem e fecham a folha; Esc fecha e devolve o foco;
 - sai o menu mobile (não existe mais).

@@ -20,7 +20,7 @@ O projeto usa Yarn 3.8.7, fixado com o hash sha512 em `packageManager` no `packa
 export COREPACK_NPM_REGISTRY=https://registry.npmjs.org
 corepack yarn@3.8.7 install --immutable
 corepack yarn@3.8.7 build
-npx vitest run                             # 945 testes
+npx vitest run                             # 1018 testes
 npx eslint .                               # deve dar 0 erros
 corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/smash-burguer/ (em background)
 ```
@@ -83,7 +83,9 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
 - **Migrações:** em `supabase/migrations/`, aplicadas pelo conector com o mesmo conteúdo do arquivo, depois de os testes passarem no Postgres local (TESTING.md, "Testes do banco"). Não edite uma migração já aplicada: crie outra.
 - **Testes do banco:** `supabase/tests/*.sql`, sempre dentro de `begin … rollback`. O `restart` da numeração no começo de cada um fica: sem ele, cada rodada gastaria números de pedidos de verdade.
 - **Metadados do visitante:** um gatilho em `auth.users` esvazia o `raw_user_meta_data` dos anônimos, para ninguém encher o banco sem fazer pedido. Não guarde nada ali.
-- **Visitantes:** cada rede cria cerca de 30 por hora. O `prova-visitantes.mjs` reaproveita os dele.
+- **Visitantes:** cada rede cria cerca de 30 por hora, e cada visitante faz até 10 pedidos em 24 horas. O `prova-visitantes.mjs` reaproveita os dele; o `cena.mjs` cria dois por execução. Os outros roteiros de `.claude/e2e/` usam o `supabase-simulado.mjs`.
+- **Biblioteca sob demanda:** o `@supabase/supabase-js` só entra por `import()`, em `src/services/supabaseClient.js`. A Home, o Cardápio e o Carrinho não o baixam (`build-config.test.js` e `perf.mjs`).
+- **Pedidos na loja:** as telas falam só com a store `orders` (`src/stores/orders.js`), que guarda o envio pendente antes da resposta para o mesmo pedido não ser criado duas vezes. A lista vem do servidor e não é persistida.
 
 ## Convenções do código (SPEC)
 
@@ -102,7 +104,7 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
   - É cópia exata de um bloco com sha256 `b5c90d483ffc2f16197a34dc0be1c4cad99dcf8fa336345a0b83bd7f4664cb37`: não edite nem formate o arquivo. Se o CSS do projeto vazar para a faixa, corrija a regra do projeto.
   - Fica fora das convenções acima (`<style>` global, cores em hex, `!important`, animação própria e link de 40 px de altura). A §1.1 e a §13.2 do SPEC e o `axe-scan.mjs` já a excluem.
 - **Textos:** em português. A marca se escreve sempre "Smash Burger".
-- **Chaves de localStorage:** `smash-burger:cart:v1`, `smash-burger:session`, `smash-burger:account`, `smash-burger:admin-session` (sessão do painel), `smash-burger:catalog` (cardápio editado no painel) e `smash-burger:admin-orders` (pedidos do painel). O cadastro do admin criado à mão continua em `admin`. Todo estado persistido é conferido ao carregar (`afterHydrate`, com as funções de `src/utils/storedState.js`): o que vem do localStorage é editável no navegador.
+- **Chaves de localStorage:** `smash-burger:cart:v1`, `smash-burger:visitor` (identificação anônima no Supabase, escrita pela biblioteca), `smash-burger:orders` (último pedido e envio pendente), `smash-burger:session` e `smash-burger:account` (telas de conta, sem rota), `smash-burger:admin-session` (sessão do painel), `smash-burger:catalog` (cardápio editado no painel) e `smash-burger:admin-orders` (pedidos do painel). O cadastro do admin criado à mão continua em `admin`. Todo estado persistido é conferido ao carregar (`afterHydrate`, com as funções de `src/utils/storedState.js`): o que vem do localStorage é editável no navegador.
 - **Senhas:** só por `hashPassword`/`verifyPassword` (`src/utils/password.js`, PBKDF2-SHA256 do WebCrypto). Não grave senha em texto, nem na sessão.
 - **Dependências novas:** pergunte ao usuário antes de adicionar.
 
@@ -132,8 +134,9 @@ O `README.md` (instalação, scripts, estrutura, dados no navegador, deploy, lim
 
 ## Problemas conhecidos (fora do escopo do redesign)
 
-- Sem back-end, o login é conferido no navegador, e o cardápio e os pedidos editados no painel valem só no navegador onde foram editados; os pedidos iniciais são dados de exemplo (`src/stores/adminOrders.js`).
-- O hash das senhas precisa do WebCrypto, que só existe em HTTPS e em `localhost`: por HTTP num IP da rede, o cadastro e o login mostram um aviso.
+- **Telas de conta sem rota:** `src/views/auth/`, `userStore` e o que só elas usam ficam no código até a fase 6 do `PLAN.md`. `/login`, `/register` e `/profile` levam a `/orders`.
+- O login do painel é conferido no navegador, e o cardápio e os pedidos editados nele valem só no navegador onde foram editados; os pedidos iniciais são dados de exemplo (`src/stores/adminOrders.js`). Os pedidos da loja, no servidor, ainda não aparecem no painel.
+- O hash das senhas precisa do WebCrypto, que só existe em HTTPS e em `localhost`: por HTTP num IP da rede, o login do painel mostra um aviso.
 - **Admin de teste:** no `yarn dev`, o login do painel aceita o admin de `devTestAdmin()` (`src/services/adminAuthServices.js`), com credenciais fictícias e públicas, atrás de `import.meta.env.DEV`. O `build-config.test.js` confere que ele não vai para o build; não o tire de trás do `DEV`.
 - **Admin no site publicado:** só entra com o admin criado à mão na chave `admin` (README, "Acessar o painel administrativo"); a senha em texto vira hash no primeiro login.
 - **Regra da `main`:** exige aprovação de code owner e está travada (`lock_branch`); o usuário mergeia como admin. Não ligue "Do not allow bypassing".
