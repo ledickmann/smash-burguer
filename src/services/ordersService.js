@@ -3,7 +3,8 @@
 import { CALL_TIMEOUT, getSupabase, VISITOR_KEY } from '@/services/supabaseClient';
 
 const FOREIGN_KEY_VIOLATION = '23503';
-const INVALID_DATA = /^22/;
+// Texto que o Postgres (classe 22) ou o PostgREST não conseguem ler, como um emoji cortado ao meio
+const INVALID_DATA = /^(22|PGRST102$)/;
 const ORDER_COLUMNS = 'id, customer_name, payment_method, items, total, status, created_at';
 
 // O prazo vale para a etapa inteira: sem rede, a biblioteca insiste em renovar a sessão por até 30 s
@@ -36,13 +37,21 @@ let pendingVisitor = null;
 // Dois cliques esperam a mesma promise, para não criar dois visitantes
 const ensureVisitor = (supabase) => {
   pendingVisitor ??= (async () => {
-    if (await currentSession(supabase)) return;
-    const { error } = await supabase.auth.signInAnonymously();
+    const session = await currentSession(supabase);
+    if (session) return session.user.id;
+    const { data, error } = await supabase.auth.signInAnonymously();
     if (error) throw error;
+    return data.user.id;
   })().finally(() => {
     pendingVisitor = null;
   });
   return pendingVisitor;
+};
+
+// Outro envio pode já ter trocado de visitante: encerrar a sessão nova duplicaria o pedido
+const dropVisitor = async (supabase, id) => {
+  const session = await currentSession(supabase);
+  if (session?.user.id === id) await supabase.auth.signOut({ scope: 'local' });
 };
 
 const toOrder = (row) => ({
@@ -67,8 +76,9 @@ const toChoice = ({ productId, category, quantity, removedIngredients, additiona
 export const createOrder = ({ requestId, items, paymentMethod, customerName, expectedTotal }) =>
   guarded(async () => {
     const supabase = await withTimeout(getSupabase());
+    let visitorId;
     const send = async () => {
-      await withTimeout(ensureVisitor(supabase));
+      visitorId = await withTimeout(ensureVisitor(supabase));
       return withTimeout(
         supabase.rpc('place_order', {
           p_request_id: requestId,
@@ -83,7 +93,7 @@ export const createOrder = ({ requestId, items, paymentMethod, customerName, exp
     let { data, error } = await send();
     // A limpeza apagou o visitante, e o navegador ainda tinha a sessão dele
     if (error?.code === FOREIGN_KEY_VIOLATION) {
-      await withTimeout(supabase.auth.signOut({ scope: 'local' }));
+      await withTimeout(dropVisitor(supabase, visitorId));
       ({ data, error } = await send());
     }
     if (error) return { result: INVALID_DATA.test(error.code) ? 'invalid' : 'offline' };

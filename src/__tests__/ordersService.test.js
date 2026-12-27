@@ -160,8 +160,11 @@ describe('createOrder', () => {
     expect(await createOrder(envio)).toEqual(recusa);
   });
 
-  it('texto que o banco não consegue ler vira invalid, e não servidor fora', async () => {
-    servidor[PEDIR] = responde({ code: '22P02', message: 'invalid input syntax for type json' }, 400);
+  it.each([
+    ['o caractere nulo', '22P05'],
+    ['um emoji cortado ao meio', 'PGRST102'],
+  ])('texto que o servidor não consegue ler (%s) vira invalid, e não servidor fora', async (_, code) => {
+    servidor[PEDIR] = responde({ code, message: 'ilegível' }, 400);
 
     expect(await createOrder(envio)).toEqual({ result: 'invalid' });
   });
@@ -211,6 +214,18 @@ describe('createOrder', () => {
     expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-antigo');
   });
 
+  it.each([429, 402, 540, 544])('com %i na renovação, é offline e o visitante continua o mesmo', async (status) => {
+    vi.useFakeTimers();
+    guardar(sessao('antigo', -60));
+    servidor[RENOVACAO] = responde({ message: 'tente mais tarde' }, status);
+    const resultado = createOrder(envio);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(await resultado).toEqual({ result: 'offline' });
+    expect(chamadas(LOGIN)).toHaveLength(0);
+    expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-antigo');
+  });
+
   it('com a renovação recusada (visitante apagado), cria outro e pede', async () => {
     guardar(sessao('antigo', -60));
     servidor[RENOVACAO] = responde({ code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }, 400);
@@ -230,6 +245,29 @@ describe('createOrder', () => {
       expect(chamadas(PEDIR).map(tokenDe)).toEqual(['Bearer acesso-antigo', 'Bearer acesso-novo']);
       expect(chamadas(PEDIR).map((c) => corpoDe(c).p_request_id)).toEqual([envio.requestId, envio.requestId]);
       expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-novo');
+    });
+
+    it('dois envios juntos trocam de visitante uma vez só, mesmo com as recusas em momentos diferentes', async () => {
+      guardar(sessao('antigo'));
+      let logins = 0;
+      servidor[LOGIN] = () => responde(sessao(`novo${(logins += 1)}`))();
+      let recusas = 0;
+      servidor[PEDIR] = async (url, init) => {
+        if (tokenDe([url, init]) !== 'Bearer acesso-antigo') return responde({ result: 'created', order: linha })();
+        recusas += 1;
+        if (recusas === 2) await new Promise((resolve) => setTimeout(resolve, 100));
+        return chaveEstrangeira();
+      };
+
+      await Promise.all([createOrder(envio), createOrder(envio)]);
+
+      expect(chamadas(PEDIR).map(tokenDe)).toEqual([
+        'Bearer acesso-antigo',
+        'Bearer acesso-antigo',
+        'Bearer acesso-novo1',
+        'Bearer acesso-novo1',
+      ]);
+      expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-novo1');
     });
 
     it('não insiste uma segunda vez', async () => {
@@ -285,6 +323,22 @@ describe('listOrders', () => {
     await vi.advanceTimersByTimeAsync(10_000);
 
     expect(await resultado).toEqual({ result: 'offline' });
+  });
+
+  it('com o projeto pausado na renovação (540), é offline, e os pedidos voltam com o servidor', async () => {
+    vi.useFakeTimers();
+    guardar(sessao('antigo', -60));
+    servidor[RENOVACAO] = responde({ message: 'project paused' }, 540);
+    const pausado = listOrders();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(await pausado).toEqual({ result: 'offline' });
+
+    servidor[RENOVACAO] = responde(sessao('antigo'));
+    // Depois de uma falha, a biblioteca só volta a tentar em 60 s
+    await vi.advanceTimersByTimeAsync(60_000);
+    const deVolta = listOrders();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await deVolta).toEqual({ result: 'ok', orders: [pedido] });
   });
 
   it('sem rede para renovar a sessão, é offline em até 10 s', async () => {
