@@ -1,3 +1,60 @@
 # Progresso do plano de evolução
 
-A memória de uma sessão para a outra. O plano é o [PLAN.md](./PLAN.md); o formato deste arquivo está na seção 5.0 dele.
+A memória de uma sessão para a outra. O plano é o [PLAN.md](./PLAN.md); o formato deste arquivo está na seção 5.0 dele. O repositório é público: nada de senha, chave secreta, dado pessoal ou link de sessão aqui.
+
+| Fase | Situação | Branch |
+|---|---|---|
+| 1. Etapas 11 e 12 do visual | **não terminou**: falta o acervo, que espera uma decisão do Lucas | `claude/fase-1-limpeza-visual` |
+| 2a em diante | não começou | — |
+
+## Fase 1: etapas 11 e 12 do visual (27/12/2026)
+
+### Pronto quando
+
+| Item | Resultado | Prova | Commit |
+|---|---|---|---|
+| Buscas da §13.2, corrigidas, dão zero | **passou** | As 14 buscas do bloco da §13.2 do `SPEC-material.md`, rodadas como estão escritas lá: 0 linhas em cada uma | `9d9d5f7` |
+| axe com 0 violações em 1440 e 390 | **passou** | `axe-scan.mjs todos 1440,390,1024`, com e sem movimento reduzido: 63 telas e estados × 3 larguras × 2 = 378 medições, 0 violações, 0 erros de CSP, sem rolagem horizontal | `9d9d5f7` |
+| Home até 1,5 MB no celular | **passou** | `perf.mjs`: 0,81 MB em 390 (densidade 3), com a Roboto; a foto do hero é a LCP | `9d9d5f7` |
+| Fluxo do pedido | **passou** | `flow.mjs`: 56 conferências em 390 e 55 em 1440, 0 falhas | `9d9d5f7` |
+| Teclado | **passou** | `keyboard.mjs` com `KB_ALTURA` 844, 830 e 800: 198 conferências em cada, 0 falhas | `9d9d5f7` |
+| Acervo | **falhou** | Capturas e estilos das três Homes e do índice, 1440 e 390, contra o servidor de antes. Índice igual. Neumorfismo: o fundo kraft virou o verde-claro do M3, e parte dos textos passou de Nunito a Roboto. Esqueumorfismo: parte dos textos passou de Courier Prime a Roboto. Material: igual, menos o anel do "Ver cardápio" em 1440, que caiu de 6,43:1 para 1,00:1 | `5279d13` |
+
+### A sessão testou (§13)
+
+| Item | Resultado |
+|---|---|
+| Build, lint e testes | build sem avisos; `npx eslint .` com 0 erros; 892 testes em 79 arquivos, todos verdes |
+| Dependências | `corepack yarn install --immutable --check-cache` terminou bem no Linux |
+| `dist/` | nenhuma menção a `direcoes`, `data-direcao`, "provisório", `--esq-`, `--neu-` ou às fontes do acervo; JS de 354 para 351 kB, CSS de 161 para 159 kB |
+| Visual igual ao de antes | 246 capturas (loja e painel, 1440, 1024 e 390) comparadas pixel a pixel com o build anterior: só a tela 404 em 390 px mudou, 1 px na altura |
+| Anel de foco | 466 paradas do Tab em 16 rotas, 1440 e 390: cor, largura e recuo iguais aos de antes |
+| Micro-interações, painel, lacunas e contraste | `micro-final.mjs` 35, `check-admin.mjs` 53, `lacunas.mjs` 17 e `tokens-contrast.mjs` 103 pares, 0 falhas |
+| Passeio em vídeo | `video-tour.mjs celular` (75 s) e `desktop` (59 s) vão até o fim |
+
+### Decisões
+
+O que mudou em relação ao plano, com o motivo:
+
+- **`--focus-color`:** a regra global do anel lê esta propriedade, e não o papel direto. A prensa do hero redefinia o `--color-focus` para o anel ficar branco sobre o disco verde; com `--m3-secondary` direto na regra, o anel do "Ver cardápio" sumiria. Testes: `estilos-base.test.js` e a conferência nova do `keyboard.mjs`.
+- **`--m3-titulo-pagina` e `--m3-titulo-pagina-linha`:** o tamanho fluido do `h1` (o antigo `--text-page`) não tem papel no M3. O valor é o mesmo; mudou o nome.
+- **Buscas da §13.2:** além das três correções previstas, duas estavam quebradas. O `--` antes do padrão fazia o `rg` ler os `--glob` como pastas. Com o `-e`, apareceu um caso legítimo, que virou exceção nomeada: o painel zera a `--m3-barra-reserva`, porque não tem a barra flutuante.
+- **Contraste:** de 106 para 103 pares. Saíram os três do campo com fundo (`--color-input`), que não existe desde a etapa 8; só não eram reprovados pelo `conta-estilo.test.js` porque usavam o apelido.
+- **Movimento reduzido:** saíram do `_motion.scss` as classes dos componentes apagados (`.add-btn__*`, `.odo__digit`, `.product-card`).
+- **Teste novo dos ícones:** o `fontawesome.test.js` reprova ícone registrado sem uso e ícone pedido sem registro.
+- **Scripts de e2e:** o README deles passou a usar o Playwright já instalado no container (a versão fixada lá não achava o navegador), e o `axe-scan.mjs` espera o aviso parar antes de medir os botões de 44 px.
+
+### Conferência independente
+
+Um agente que não escreveu o código conferiu a fase contra o plano e usou o site em 390 e 1440, por clique e por teclado. Loja e painel passaram: o CSS dos dois builds, com os tokens resolvidos, difere em 4 de 3472 declarações, todas esperadas; os arquivos apagados são só os autorizados; nada sensível no diff nem nos commits. Achou o mesmo problema do acervo e mais nenhum defeito.
+
+### Pendente
+
+- **Decisão do Lucas, trava o fim da fase:** o plano pede para trocar os apelidos do `body`, do anel de foco e do skip link (`_reset.scss` e `_a11y.scss`) e, ao mesmo tempo, que o acervo não mude. As duas coisas não cabem juntas: as Homes do acervo pintam a página redefinindo esses apelidos. Saída testada no navegador, sem editar nada: um bloco de estilo na pasta do acervo devolve as três Homes, com 0 pixel de diferença e o anel de antes. Abre uma exceção ao "o acervo não muda".
+- **Só o Lucas confere:** as capturas no PR e se o visual está como ele aprovou.
+- **Só depois de publicar:** o site no ar igual ao preview. Esta fase pode ser publicada sozinha.
+- **Ficou para depois:**
+  - `--dur-instant`: sem uso na produção, mas o acervo o usa e o plano não manda apagar. Ficou.
+  - `PARES_TELAS_BRASA`, em `src/utils/contraste.js`: ainda mede um par do botão antigo, que já saiu. Não atrapalha.
+  - A classe `.divider`, em `base/_utilities.scss`: só o rodapé antigo a usava. O plano manda trocar o token, não apagar.
+  - `Address` volta às buscas da §13.2 na fase 6.

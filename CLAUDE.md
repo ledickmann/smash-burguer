@@ -9,7 +9,7 @@ Converse com o usuário em português. Commits também em português, no formato
 - Repaginação "Brasa" (out/2026, PRs #21 e #22):
   - `SPEC.md` é a especificação;
   - `AUDIT.md` traz os achados, com IDs como `[FLX-09]`.
-- Material 3 Expressive (nov. e dez/2026): o visual atual da loja e do painel, com o SPEC em `docs/direcoes/SPEC-material.md`. A limpeza da Brasa (etapa 11) e a verificação (etapa 12) foram feitas em 27/12/2026.
+- Material 3 Expressive (nov. e dez/2026): o visual atual da loja e do painel, com o SPEC em `docs/direcoes/SPEC-material.md`. A limpeza da Brasa (etapa 11) foi feita em 27/12/2026; a situação da verificação (etapa 12) está no `docs/evolucao/PROGRESSO.md`.
 - Back-end no Supabase, em fases: o plano é o `docs/evolucao/PLAN.md`, e o `docs/evolucao/PROGRESSO.md` guarda o que cada fase provou, decidiu e deixou pendente. Leia os dois antes de começar uma fase.
 
 ## Comandos no ambiente cloud
