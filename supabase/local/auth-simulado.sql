@@ -26,9 +26,10 @@ create schema auth;
 grant usage on schema auth to postgres, anon, authenticated, service_role;
 
 create table auth.users (
-  id           uuid primary key,
-  is_anonymous boolean not null default false,
-  created_at   timestamptz
+  id                 uuid primary key,
+  is_anonymous       boolean not null default false,
+  created_at         timestamptz,
+  raw_user_meta_data jsonb
 );
 grant all on auth.users to postgres;
 

@@ -19,7 +19,7 @@ overriding system value values
 update public.products set active = false where category = 'foods' and id = 7;
 update public.additionals set active = false where category = 'foods' and id = 5;
 
-insert into tap (linha) select plan(47);
+insert into tap (linha) select plan(50);
 
 -- Permissões concedidas, sem depender das regras de linha
 insert into tap (linha) select results_eq(
@@ -125,6 +125,18 @@ insert into tap (linha) select results_eq(
   $$values (800001::bigint, 10::numeric), (800002, 20), (800003, 30), (800004, 40)$$,
   'depois de todas as tentativas, os pedidos estão intactos');
 insert into tap (linha) select is((select count(*) from public.products where price < 1), 0::bigint, 'e os preços também');
+
+-- O que o visitante guarda no próprio cadastro
+insert into auth.users (id, is_anonymous, raw_user_meta_data) values
+  ('cccccccc-0000-4000-8000-000000000003', true, '{"lixo":"x"}'),
+  ('dddddddd-0000-4000-8000-000000000004', false, '{"nome":"x"}');
+insert into tap (linha) select is((select raw_user_meta_data from auth.users where id = 'cccccccc-0000-4000-8000-000000000003'),
+  '{}', 'o visitante nasce sem metadados, mesmo mandando');
+update auth.users set raw_user_meta_data = '{"lixo":"y"}' where id = 'cccccccc-0000-4000-8000-000000000003';
+insert into tap (linha) select is((select raw_user_meta_data from auth.users where id = 'cccccccc-0000-4000-8000-000000000003'),
+  '{}', 'nem consegue guardar depois');
+insert into tap (linha) select is((select raw_user_meta_data from auth.users where id = 'dddddddd-0000-4000-8000-000000000004'),
+  '{"nome":"x"}', 'uma conta que não é anônima não é afetada');
 
 insert into tap (linha) select * from finish();
 select linha from tap order by n;

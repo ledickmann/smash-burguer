@@ -19,7 +19,7 @@ begin
     'pix', null, 4.99 * p_linhas);
 end $$;
 
-insert into tap (linha) select plan(12);
+insert into tap (linha) select plan(13);
 
 -- Por visitante: 5 de ontem não contam; 9 de hoje deixam lugar para mais um
 insert into public.orders (visitor_id, request_id, payment_method, items, total, created_at)
@@ -37,6 +37,9 @@ insert into tap (linha) select is((select count(*) from public.orders where visi
 
 -- Linhas por pedido
 insert into tap (linha) select is(pg_temp.pedir('bbbbbbbb-0000-4000-8000-000000000002', 20) ->> 'result', 'created', '20 linhas são aceitas, e o limite do A não vale para o B');
+insert into tap (linha) select ok(exists (
+  select 1 from pg_locks where pid = pg_backend_pid() and locktype = 'advisory' and objsubid = 2 and granted),
+  'antes de gravar, pega a trava comum a todos, sem a qual envios simultâneos passariam dos 10.000');
 insert into tap (linha) select is(pg_temp.pedir('bbbbbbbb-0000-4000-8000-000000000002', 21),
   '{"result":"limit","reason":"lines"}', '21 linhas são recusadas');
 insert into tap (linha) select is((select count(*) from public.orders where visitor_id = 'bbbbbbbb-0000-4000-8000-000000000002'),

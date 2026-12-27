@@ -28,7 +28,7 @@ create function pg_temp.pedidos() returns bigint language sql as $$
   select count(*) from public.orders where visitor_id::text ~ '^(a{8}|b{8}|c{8})-0000-4000-8000-'
 $$;
 
-insert into tap (linha) select plan(63);
+insert into tap (linha) select plan(66);
 
 -- Total e gravação
 create temp table feito on commit drop as select pg_temp.pedir('aaaaaaaa-0000-4000-8000-000000000001',
@@ -140,6 +140,20 @@ insert into tap (linha) select is(pg_temp.pedir('cccccccc-0000-4000-8000-0000000
   pg_temp.lanche(jsonb_build_object('observation', repeat('ã', 140), 'quantity', 10,
     'additionals', '[{"name":"Bacon","quantity":5}]'::jsonb)), 434.90) ->> 'result', 'created',
   'no limite de cada campo (10 unidades, 5 adicionais, 140 caracteres), é aceito');
+
+-- Envio repetido de um pedido que já passou dos 7 dias: a pessoa não o lê mais
+insert into public.orders (id, visitor_id, request_id, payment_method, items, total, created_at)
+overriding system value values
+  (800001, 'cccccccc-0000-4000-8000-000000000003', 'cccccccc-0000-4000-8000-0000000000c1', 'pix', '[]', 1, now() - interval '7 days 1 minute'),
+  (800002, 'cccccccc-0000-4000-8000-000000000003', 'cccccccc-0000-4000-8000-0000000000c2', 'pix', '[]', 1, now() - interval '6 days 23 hours');
+create temp table repetido on commit drop as select pg_temp.pedir('cccccccc-0000-4000-8000-000000000003',
+  pg_temp.lanche(), 25.99, null, 'pix', 'cccccccc-0000-4000-8000-0000000000c1') as r;
+insert into tap (linha) select ok(r ->> 'result' = 'created' and r -> 'order' ->> 'id' <> '800001' and r -> 'order' -> 'total' = '25.99',
+  'o envio de um pedido vencido cria um novo, e não devolve o antigo') from repetido;
+insert into tap (linha) select is_empty($$select 1 from public.orders where id = 800001$$, 'e o vencido sai, como na limpeza');
+insert into tap (linha) select is(pg_temp.pedir('cccccccc-0000-4000-8000-000000000003',
+  pg_temp.lanche(), 25.99, null, 'pix', 'cccccccc-0000-4000-8000-0000000000c2') -> 'order' ->> 'id', '800002',
+  'com 6 dias e 23 horas, ainda devolve o mesmo');
 
 -- Quem pede
 insert into tap (linha) select throws_ok(
