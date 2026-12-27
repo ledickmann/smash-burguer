@@ -1,4 +1,5 @@
-// Tokens do índice das direções e do alternador (só desenvolvimento).
+// Tokens do índice das direções e do alternador, e a página das Homes do acervo, no fim (só
+// desenvolvimento).
 // Ficam fora dos estilos: o índice e o alternador têm a mesma cara em qualquer direção.
 // Junto com os `_tokens.scss` de src/direcoes/estilos/, são os únicos arquivos da exploração
 // com cores, sombras e durações escritas por extenso (exceção registrada na §13.2 do SPEC).
@@ -41,4 +42,34 @@
   --dir-anel: 3px;
   --dir-anel-halo: 6px;
   --dir-duracao: 120ms;
+}
+
+// A página das Homes do acervo. O body, o anel de foco e o skip link vêm da base da produção
+// (_reset.scss e _a11y.scss), que lê os papéis do M3; aqui eles voltam a ler os apelidos que cada estilo
+// redefine. Única exceção ao "o acervo não muda" (Lucas, 27/12/2026; SPEC-material §11.4). O :where()
+// mantém a especificidade das regras da base, e o índice fica de fora.
+:where(:root:is([data-direcao="material"], [data-direcao="esqueumorfismo"], [data-direcao="neumorfismo"])) {
+  body {
+    background: var(--color-bg);
+    color: var(--color-ink);
+    font: 400 var(--text-md) / var(--leading-body) var(--font-text);
+  }
+
+  :focus-visible {
+    outline-color: var(--color-focus);
+  }
+
+  :is(input, select, textarea):focus-visible {
+    border-color: var(--color-accent);
+  }
+
+  .skip-link {
+    border-radius: var(--radius-sm);
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+
+    &:focus-visible {
+      outline-color: var(--color-ink);
+    }
+  }
 }

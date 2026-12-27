@@ -729,7 +729,7 @@ Removidos na etapa 11 (§12), em 27/12/2026, depois de não haver mais referênc
 - **Tokens:** `--color-sheen`, `--glow-hero`, `--glow-accent`, `--underline-active`, `--dur-stagger`, `--gradient-scrim` e os apelidos (decisão a), menos os seis que o índice do acervo lê e o `--radius-round`, que as Homes do acervo usam. O `--dur-spin` fica: gira os indicadores de carregamento.
 - **Pacotes:** `vue3-carousel` (decisão i) e `@fortawesome/free-brands-svg-icons`, sem uso com o rodapé antigo.
 - **Ícones do plugin:** `circle-plus`, `circle-minus`, `square-xmark`, `tent-arrow-turn-left`, `arrow-right`, `chevron-left`, `facebook-f` e `instagram`. O `fontawesome.test.js` reprova ícone registrado sem uso e ícone pedido sem registro.
-- **Exploração:** nada do acervo sai (decisão e).
+- **Exploração:** nada do acervo sai (decisão e). Ele ganhou um bloco em `src/direcoes/_tokens.scss`, exceção autorizada na §11.4.
 
 **Tokens que entraram no lugar de apelidos sem papel no M3:**
 
@@ -1062,7 +1062,11 @@ As regras de senha, sessão, chaves de `localStorage` e CSP do CLAUDE.md não mu
 ### 11.4 Acervo de ideias
 
 - **A migração não mexe nas Homes do acervo** (`#/direcoes/esqueumorfismo` e `#/direcoes/neumorfismo`), nas fichas, nos desenhos nem nos dossiês. Elas seguem só no `yarn dev`, fora do build, com os portões delas e o teste de isolamento (`src/__tests__/direcoes-isolamento.test.js`).
-- **A única exceção prevista** é o import da Bebas Neue e da Archivo nas páginas do acervo que as usam, como decidido em (b).
+- **Exceção prevista:** o import da Bebas Neue e da Archivo nas páginas do acervo que as usam, como decidido em (b).
+- **Exceção autorizada pelo usuário (27/12/2026, etapa 11):** um bloco no fim de `src/direcoes/_tokens.scss` pinta a página das três Homes do acervo.
+  - **Por quê:** o `body`, o anel de foco e o skip link vêm de `_reset.scss` e `_a11y.scss`. Sem os apelidos, essas folhas passaram a ler os papéis do M3, e as Homes perderam o fundo, parte da fonte e a cor do anel (no `#/direcoes/material`, o anel do "Ver cardápio" caiu para 1,00:1).
+  - **O que faz:** devolve essas três coisas aos apelidos que cada estilo redefine. Vale só com `data-direcao` de uma das três Homes no `<html>`; o índice e a loja ficam de fora.
+  - **Limites:** só no `yarn dev` (o `dist/` é idêntico com e sem ele), sem mudar as Homes, o `compartilhado/` nem o teste de isolamento. O teste é o `src/direcoes/__tests__/pagina.test.js`. Autorizada só para isso: outra mudança no acervo pede um novo OK.
 - **`src/direcoes/compartilhado/`** fica como está: a produção recebe cópias (§4.1).
 - **Efeitos aceitos** (§0, "O que o acervo usa da produção"): o modal e o toast reais em M3 dentro das Homes do acervo, e o índice com as cores e a fonte do M3.
 
@@ -1219,5 +1223,6 @@ Com o admin criado à mão na chave `admin` (ou, no `yarn dev`, o admin de teste
 No `yarn dev`, antes da etapa 1 e depois das etapas 1, 2, 4 e 11:
 - `#/direcoes`, `#/direcoes/esqueumorfismo` e `#/direcoes/neumorfismo` (e `#/direcoes/material`, pela decisão e) abrem sem erro no console;
 - capturas de 1440 e 390 de cada Home do acervo, comparadas com as de antes: mudam só os efeitos aceitos da §11.4 (modal, toast e índice);
-- as fontes das Homes do acervo continuam as do desenho de cada uma (`getComputedStyle` dos títulos), inclusive a Bebas Neue do esqueumorfismo;
+- as fontes das Homes do acervo continuam as do desenho de cada uma (`getComputedStyle` dos títulos e também do `body`, de onde vem o texto corrido), inclusive a Bebas Neue do esqueumorfismo;
+- o anel de foco de cada parada do Tab continua com a cor de antes: nem as capturas nem o axe o mostram;
 - os portões do acervo, se forem rodados de novo, passam como antes.

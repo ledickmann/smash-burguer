@@ -2,7 +2,7 @@
 
 O projeto tem duas camadas de verificação:
 
-- **Testes unitários** em `src/__tests__/` e, nas direções visuais, em `src/direcoes/**/__tests__/`, com Vitest, Vue Test Utils e jsdom. São 892 testes em 79 arquivos.
+- **Testes unitários** em `src/__tests__/` e, nas direções visuais, em `src/direcoes/**/__tests__/`, com Vitest, Vue Test Utils e jsdom. São 897 testes em 80 arquivos.
 - **Verificação no navegador**, com os scripts Playwright + axe-core de `.claude/e2e/`: acessibilidade, fluxo de pedido, teclado e micro-interações. Eles rodam à mão contra o build e ainda não fazem parte do CI.
 
 ## Como rodar os testes unitários
@@ -136,6 +136,7 @@ Na entrega do redesign, na atualização de dependências (ambas em outubro de 2
 As Homes de `#/direcoes` existem só no `yarn dev`. Na suíte do projeto entram:
 
 - **Isolamento** (`src/__tests__/direcoes-isolamento.test.js`): lê o código cru de `src/direcoes/` e reprova import de um estilo em outro, estilo importando de `@/components` ou `@/views`, `compartilhado/` com `<style>`, `.scss` ou import de `estilos/`, `<style>` sem `scoped` num estilo e `_tokens.scss` em `@use` ou `@import`, com um caso negativo para cada regra.
+- **Página das Homes** (`src/direcoes/__tests__/pagina.test.js`): o bloco de `src/direcoes/_tokens.scss` que devolve o fundo, o texto, o anel de foco e o skip link aos nomes de cada estilo. Compilado pelo `sass-embedded`: vale só para as três Homes, e cada uma define todos os nomes que ele lê.
 - **Lógica comum** (`src/direcoes/compartilhado/__tests__/`): `useCardapio` (listas reais, quantidade e menor preço calculados, reserva de produto excluído), a moldura com `usePersonalizar`, o `atributosAdicionar` e o `dados.js`. O `montarHome.js` dessa pasta monta uma Home com Pinia nova, router em memória e o cardápio real ou vazio.
 - **Contrato de cada Home** (`src/direcoes/estilos/<estilo>/__tests__/`): um `h1` só, as seções do `docs/direcoes/desenho/<estilo>.json` na ordem, botões "Adicionar <nome>" só de produtos reais e a Home montando com o cardápio vazio, além dos testes dos widgets do estilo.
 

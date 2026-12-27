@@ -20,7 +20,7 @@ O projeto usa Yarn 3.8.7, fixado com o hash sha512 em `packageManager` no `packa
 export COREPACK_NPM_REGISTRY=https://registry.npmjs.org
 corepack yarn@3.8.7 install --immutable
 corepack yarn@3.8.7 build
-npx vitest run                             # 892 testes
+npx vitest run                             # 897 testes
 npx eslint .                               # deve dar 0 erros
 corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/smash-burguer/ (em background)
 ```
@@ -100,6 +100,7 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
   - A produção recebe cópias: o `src/__tests__/producao-isolamento.test.js` reprova qualquer import de `src/direcoes/` fora dela (inclusive `<style src>`), salvo o `@/direcoes/rotas` no `src/router/index.js`. Os textos da loja ficam em `src/utils/textosLoja.js`.
 - **Fora do build:** as rotas ficam dentro do ramo `import.meta.env.DEV` de `src/direcoes/rotas.js`; com a lista fora do ramo, o build gerava os chunks. Depois de mexer nelas, rode o build e confira que o `dist/` não tem `direcoes` nem as fontes do acervo (Archivo, Bebas, Courier Prime e Nunito).
 - **Tokens:** cada estilo redefine todos os tokens do projeto em `:root[data-direcao="<estilo>"]` (o modal Personalizar e o aviso continuam os reais) e tem os próprios, com prefixo (`--m3-*`, `--esq-*`, `--neu-*`).
+  - O `body`, o anel de foco e o skip link vêm da base da produção, que só lê os papéis do M3. O bloco no fim de `src/direcoes/_tokens.scss` os devolve aos apelidos de cada estilo, só nas três Homes. É a única exceção ao "o acervo não muda", autorizada pelo usuário em 27/12/2026 (SPEC-material §11.4): não o tire, nem mude mais nada no acervo sem perguntar.
   - Os `_tokens.scss` são importados pelo `<script>`, não no `<style scoped>`, que reescreveria o `:root`.
   - São os únicos arquivos da exploração com hex, rgba e durações (exceção na §13.2 do SPEC).
 - **Fontes:** a Roboto é `dependencies` e entra pelo `src/main.js` (SPEC-material, decisão b). Archivo, Bebas Neue, Courier Prime e Nunito são `devDependencies`, só do acervo, importadas onde ele as usa: a Archivo no `DirecoesIndice.vue` e no `SeletorDirecao.vue`, a Bebas no `HomeEsqueumorfismo.vue` e no índice, e a Courier Prime e a Nunito nas Homes delas e no índice.
