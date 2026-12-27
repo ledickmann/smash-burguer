@@ -56,6 +56,17 @@ describe('workflow de deploy', () => {
   });
 });
 
+// O Vitest aceita os Vites 6, 7 e 8. Sem isto, o lockfile guarda um segundo Vite só para os testes, com
+// alertas próprios que o Dependabot não corrige (na PR #62, ele subiu o outro). Se reprovar, rode
+// `corepack yarn dedupe vite`; se continuar, veja "Dependências" no CLAUDE.md
+describe('yarn.lock', () => {
+  it('tem um Vite só: os testes rodam no mesmo que gera o site', () => {
+    const versoes = [...ler('yarn.lock').matchAll(/^ {2}resolution: "vite@npm:([^"]+)"$/gm)].map(([, versao]) => versao);
+
+    expect(versoes).toHaveLength(1);
+  });
+});
+
 // Os worktrees ficam dentro do checkout principal, em .claude/worktrees/. Sem a exclusão, o Vitest
 // da raiz roda os testes deles com o alias @ da raiz, e cada módulo carrega em duas cópias
 describe('config do Vitest e do ESLint', () => {
