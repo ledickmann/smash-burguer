@@ -167,13 +167,13 @@ describe('FormGroup outlined (§5.1, §6 e §7.1)', () => {
     expect(valor(css.campo, `${campo}[readonly]:focus`, 'border-color')).toBe('var(--m3-outline)');
   });
 
-  it('desabilitado: contorno outline-variant e textos em --color-ink-disabled, separado do somente leitura', () => {
+  it('desabilitado: contorno outline-variant e textos em --m3-desabilitado-conteudo, separado do somente leitura', () => {
     expect(valor(css.campo, `${campo}:disabled`, 'border-color')).toBe('var(--m3-outline-variant)');
-    expect(valor(css.campo, `${campo}:disabled`, 'color')).toBe('var(--color-ink-disabled)');
+    expect(valor(css.campo, `${campo}:disabled`, 'color')).toBe('var(--m3-desabilitado-conteudo)');
     expect(valor(css.campo, `${campo}:disabled`, 'cursor')).toBe('not-allowed');
-    expect(valor(css.campo, `${campo}:disabled::placeholder`, 'color')).toBe('var(--color-ink-disabled)');
-    expect(valor(css.campo, '.form-group.is-disabled .form-group__label', 'color')).toBe('var(--color-ink-disabled)');
-    expect(valor(css.campo, '.form-group.is-disabled .form-group__help', 'color')).toBe('var(--color-ink-disabled)');
+    expect(valor(css.campo, `${campo}:disabled::placeholder`, 'color')).toBe('var(--m3-desabilitado-conteudo)');
+    expect(valor(css.campo, '.form-group.is-disabled .form-group__label', 'color')).toBe('var(--m3-desabilitado-conteudo)');
+    expect(valor(css.campo, '.form-group.is-disabled .form-group__help', 'color')).toBe('var(--m3-desabilitado-conteudo)');
     expect(valor(css.campo, `${campo}:disabled`, 'border-style')).toBeUndefined();
   });
 
@@ -229,7 +229,7 @@ describe('FormGroup outlined (§5.1, §6 e §7.1)', () => {
     expect(valor(css.campo, botao, 'font-size')).toBe('1.25rem');
     expect(valor(css.campo, `${botao}::before`, 'background')).toBe('currentColor');
     expect(valor(css.campo, `${botao}:focus-visible`, 'outline-offset')).toBe('calc(-1 * var(--focus-width))');
-    expect(valor(css.campo, `${botao}:disabled`, 'color')).toBe('var(--color-ink-disabled)');
+    expect(valor(css.campo, `${botao}:disabled`, 'color')).toBe('var(--m3-desabilitado-conteudo)');
   });
 
   it('cores forçadas: contorno CanvasText (tracejado no somente leitura) e o desabilitado em GrayText', () => {
@@ -274,7 +274,7 @@ describe('painel, banner e aviso do Login e do Cadastro (§5.2, §5.3)', () => {
     expect(valor(css.auth, painel, 'border', MAIS_CONTRASTE)).toBe('1px solid var(--m3-outline)');
   });
 
-  it('o h1 segue a regra global (--text-page, 500)', () => {
+  it('o h1 segue a regra global (--m3-titulo-pagina, 500)', () => {
     expect(valor(css.auth, '.auth-panel__title', 'font-size')).toBeUndefined();
   });
 

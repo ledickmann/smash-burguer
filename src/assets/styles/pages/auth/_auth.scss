@@ -1,7 +1,7 @@
 // Painel de autenticação (desenho da Conta, §5.2 e §5.3), dividido por Entrar, Criar conta e o login do
 // admin: um contêiner surface-container-low de canto 28, sem sombra, centrado no alto da página, sem
 // nada em volta. O banner de erro em error-container fica junto do botão de envio; o aviso de conta
-// salva, no topo. O h1 segue a regra global (--text-page, 500).
+// salva, no topo. O h1 segue a regra global (--m3-titulo-pagina, 500).
 @use "../../base/breakpoints" as *;
 @use "../../base/m3" as *;
 

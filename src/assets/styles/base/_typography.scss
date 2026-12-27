@@ -6,10 +6,10 @@
 // Título da página: display fluido (de display-s a display-m), em Medium e sem negrito sintético
 h1 {
   font-family: var(--m3-fonte);
-  font-size: var(--text-page);
+  font-size: var(--m3-titulo-pagina);
   font-weight: 500;
   font-synthesis: none;
-  line-height: var(--leading-display);
+  line-height: var(--m3-titulo-pagina-linha);
 }
 
 h2 {
@@ -23,7 +23,7 @@ h3 {
 // Links dentro de texto corrido
 .prose a,
 .link-inline {
-  color: var(--color-ink);
+  color: var(--m3-on-surface);
   text-decoration: underline;
   text-underline-offset: 3px;
 }

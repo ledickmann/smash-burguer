@@ -17,12 +17,7 @@
     animation-iteration-count: 1;
   }
 
-  // Micro-interações 3D da Brasa (SPEC §7.1–7.4): nenhum transform. Saem na limpeza (etapa 11),
-  // menos as do BurgerStack, que fica (SPEC-material, decisão f)
-  .add-btn__inner,
-  .add-btn__face,
-  .odo__digit,
-  .product-card,
+  // O montador do burger, a micro-interação 3D que ficou da Brasa (SPEC §7.4; SPEC-material, decisão f)
   .burger-stack__scene,
   .burger-stack__layer {
     transform: none;

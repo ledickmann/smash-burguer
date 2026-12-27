@@ -1,7 +1,7 @@
 // §13.6 Micro-interações, normal e com movimento reduzido. Na Home (SPEC-material §7): a prensa, a
 // troca de forma, o chevron, a folha e o retorno "Adicionado". No Cardápio (etapa 6): o card sem tilt, o
 // check do checkbox dos ingredientes, o montador, o retorno "Adicionado" no card de origem e o badge do
-// FAB (§7.5). O tilt e o flip saíram com o ProductCard do Cardápio; o odômetro, com o CartBadge (§7.8).
+// FAB (§7.5). O tilt, o flip e o odômetro saíram com os componentes da Brasa (§7.8).
 import { chromium } from 'playwright';
 const BASE = 'http://localhost:4173/smash-burguer/';
 let failures = 0;
