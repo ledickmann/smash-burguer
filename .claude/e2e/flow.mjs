@@ -8,7 +8,7 @@
 // uso: node flow.mjs [largura]   (padrão: 390 e depois 1440)
 import { chromium } from 'playwright';
 import fs from 'node:fs';
-import { simularSupabase } from './supabase-simulado.mjs';
+import { pedido, simularSupabase, visitante } from './supabase-simulado.mjs';
 
 const BASE = 'http://localhost:4173/smash-burguer/';
 const OUT = process.env.FLOW_OUT;
@@ -300,11 +300,23 @@ for (const w of widths) {
 
   console.log('O pedido existe, e a tela ainda não mostrou');
   // As duas começam com um lanche no carrinho, posto pela Home
-  const noPagamento = async () => {
+  const noPagamento = async ({ guardado = {}, opcoes, horasDeAtraso = 0 } = {}) => {
     const c = await browser.newContext({ viewport: { width: w, height: 844 } });
-    const s = await simularSupabase(c);
+    const s = await simularSupabase(c, opcoes);
+    if (horasDeAtraso) {
+      await c.addInitScript((ms) => {
+        const Certo = Date;
+        globalThis.Date = class extends Certo {
+          constructor(...partes) { if (partes.length) super(...partes); else super(Certo.now() - ms); }
+          static now() { return Certo.now() - ms; }
+        };
+      }, horasDeAtraso * 3600e3);
+    }
     const p = await c.newPage();
+    p.on('console', (m) => { if (m.type() === 'error' && m.text().includes('Content Security Policy')) errors.push(m.text()); });
+    p.on('pageerror', (e) => errors.push(e.message));
     await p.goto(BASE + '#/');
+    await p.evaluate((dados) => { for (const [chave, valor] of Object.entries(dados)) localStorage.setItem(chave, JSON.stringify(valor)); }, guardado);
     await p.getByRole('button', { name: 'Adicionar X-Salada', exact: true }).click();
     await p.locator('dialog[open] .dialog__footer button').click();
     await p.locator('a.m3-fab').click();
@@ -345,6 +357,125 @@ for (const w of widths) {
     const aberta = await confirmacaoDe(p);
     check(aberta === '#/confirmation #1001' && s.pedidos.length === 1, `a resposta que chega com o pagamento reaberto${deNovo ? ' e confirmado de novo' : ''} leva à confirmação`, `${aberta}, ${s.pedidos.length} pedido(s)`);
     await c.close();
+  }
+
+  console.log('Servidor fora, lento e de volta');
+  const SEM_RESPOSTA = 'Não conseguimos enviar o pedido agora. Seu carrinho está guardado. Tente de novo em instantes.';
+  const JA_PEDIU = () => ({ ...visitante(), 'smash-burger:orders': { lastOrderId: 1001, pending: null } });
+  const vencida = () => { const guardado = JA_PEDIU(); guardado['smash-burger:visitor'].expires_at -= 7200; return guardado; };
+  const LANCHE = { productId: 4, category: 'foods', quantity: 1 };
+  const aviso = async (p, texto, timeout = 5000) => {
+    await p.locator('.toast', { hasText: texto }).waitFor({ timeout }).catch(() => {});
+    return p.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => [t.querySelector('.toast__message').textContent, ...[...t.querySelectorAll('.toast__action')].map((b) => b.textContent.trim())].join(' | ')).join(' || '));
+  };
+  const carrinho = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('smash-burger:cart:v1')).items.length);
+  const tentarDeNovo = (p) => p.getByRole('button', { name: 'Tentar de novo' });
+  const cenas = [
+    async () => {
+      const { c, s, p, botao } = await noPagamento();
+      s.fora = true;
+      await botao.click();
+      const texto = await aviso(p, 'Seu carrinho está guardado');
+      await p.goto(BASE + '#/menu');
+      const cardapio = await p.locator('.menu-page article').first().waitFor({ timeout: 3000 }).then(() => true, () => false);
+      await p.goto(BASE + '#/payment');
+      await p.reload();
+      const guardado = await carrinho(p);
+      await botao.click();
+      await aviso(p, 'Seu carrinho está guardado');
+      s.fora = false;
+      await tentarDeNovo(p).click();
+      const aberta = await confirmacaoDe(p);
+      return [texto === `${SEM_RESPOSTA} | Tentar de novo` && cardapio && guardado === 1 && aberta === '#/confirmation #1001' && s.pedidos.length === 1, 'servidor fora: avisa, o cardápio abre, o carrinho fica ao recarregar, e "Tentar de novo" pede quando ele volta', `${guardado} item, ${aberta}, ${s.pedidos.length} pedido(s)`, c];
+    },
+    async () => {
+      // O servidor grava o pedido, mas a resposta passa do prazo: 10 s, contados depois de baixar a biblioteca
+      const { c, s, p, botao } = await noPagamento({ guardado: visitante() });
+      s.atraso = 10500;
+      const inicio = Date.now();
+      await botao.click();
+      const texto = await aviso(p, 'Seu carrinho está guardado', 15000);
+      const segundos = Math.round((Date.now() - inicio) / 1000);
+      while (!s.pedidos.length) await p.waitForTimeout(100);
+      s.atraso = 0;
+      await p.reload();
+      const preenchido = await p.locator('.payment-option.is-checked').textContent();
+      await botao.click();
+      const aberta = await confirmacaoDe(p);
+      return [texto.startsWith(SEM_RESPOSTA) && segundos >= 10 && segundos <= 12 && preenchido.includes('PIX') && aberta === '#/confirmation #1001' && s.pedidos.length === 1, 'servidor lento demais: avisa em 10 s; recarregar traz a forma marcada, e confirmar mostra o pedido que já existia', `${segundos} s, ${aberta}, ${s.pedidos.length} pedido(s)`, c];
+    },
+    async () => {
+      const { c, s, p, botao } = await noPagamento({ guardado: visitante() });
+      s.atraso = 2000;
+      await botao.click();
+      await p.locator('.m3-ferramentas a', { hasText: 'Início' }).click();
+      await p.locator('.home-page, [data-secao]').first().waitFor();
+      const texto = await aviso(p, 'Seu pedido foi recebido.');
+      const onde = p.url().split('#')[1];
+      const vazio = await carrinho(p);
+      await p.waitForTimeout(4500);
+      const fica = await p.locator('.toast').count();
+      s.atraso = 0;
+      await p.locator('.m3-ferramentas a', { hasText: 'Pedidos' }).click();
+      await p.locator('.order-card').first().waitFor({ timeout: 5000 }).catch(() => {});
+      return [texto === 'Seu pedido foi recebido.' && onde === '/' && vazio === 0 && fica === 1 && s.pedidos.length === 1 && await p.locator('.order-card').count() === 1, 'quem sai durante o envio recebe o aviso, sem mudar de página e sem pedido em dobro', `${texto} em ${onde}, ${s.pedidos.length} pedido(s)`, c];
+    },
+    async () => {
+      const { c, s, p } = await noPagamento({ guardado: JA_PEDIU(), opcoes: { pedidos: [pedido(1001, [LANCHE])] } });
+      s.fora = true;
+      await p.goto(BASE + '#/confirmation');
+      await p.reload();
+      await p.locator('.confirmation-page .empty-state').waitFor({ timeout: 12000 }).catch(() => {});
+      await tentarDeNovo(p).click();
+      await p.locator('.confirmation-page .empty-state').waitFor({ timeout: 12000 }).catch(() => {});
+      const titulo = await p.locator('.confirmation-page .empty-state__title').textContent().catch(() => '');
+      s.fora = false;
+      await tentarDeNovo(p).click();
+      const aberta = await confirmacaoDe(p);
+      const foco = await p.evaluate(() => document.activeElement.textContent.trim());
+      return [titulo === 'Não conseguimos carregar o pedido agora' && aberta === '#/confirmation #1001' && foco === 'Pedido recebido', 'na confirmação, "Tentar de novo" mostra o pedido quando o servidor volta, com o foco no título', `${titulo} → ${aberta}, foco em ${foco}`, c];
+    },
+    async () => {
+      const { c, s, p } = await noPagamento({ guardado: vencida(), opcoes: { pedidos: [pedido(1001, [LANCHE])] } });
+      s.fora = true;
+      await p.goto(BASE + '#/orders');
+      await p.reload();
+      await p.locator('.orders-page .empty-state').waitFor({ timeout: 15000 }).catch(() => {});
+      const titulo = await p.locator('.orders-page .empty-state__title').textContent().catch(() => '');
+      s.fora = false;
+      const volta = Date.now();
+      await tentarDeNovo(p).click();
+      await p.locator('.order-card').first().waitFor({ timeout: 15000 }).catch(() => {});
+      const ms = Date.now() - volta;
+      const foco = await p.evaluate(() => document.activeElement.textContent.trim());
+      return [titulo === 'Não conseguimos carregar seus pedidos agora' && await p.locator('.order-card').count() === 1 && ms < 2000 && /^Atualiza/.test(foco), 'em "Meus pedidos", com a sessão vencida durante a queda, "Tentar de novo" traz a lista no primeiro toque', `${ms} ms, foco em ${foco}`, c];
+    },
+    async () => {
+      const { c, s, p, botao } = await noPagamento({ guardado: vencida() });
+      s.apagado = true;
+      await p.goto(BASE + '#/orders');
+      await p.locator('.orders-page .empty-state').waitFor({ timeout: 5000 }).catch(() => {});
+      const titulo = await p.locator('.orders-page .empty-state__title').textContent().catch(() => '');
+      await p.evaluate((dados) => localStorage.setItem('smash-burger:visitor', JSON.stringify(dados)), visitante()['smash-burger:visitor']);
+      await p.goto(BASE + '#/payment');
+      await p.reload();
+      await p.locator('label.payment-option', { hasText: 'PIX' }).click();
+      await botao.click();
+      const aberta = await confirmacaoDe(p);
+      return [titulo === 'Nenhum pedido por aqui' && aberta === '#/confirmation #1001' && s.pedidos.length === 1, 'visitante apagado pela limpeza: a lista abre vazia, sem erro, e o próximo pedido sai com outro', `${titulo}, ${aberta}`, c];
+    },
+    async () => {
+      const { c, s, p, botao } = await noPagamento({ guardado: visitante(), horasDeAtraso: 3 });
+      s.vencida = true;
+      await botao.click();
+      const aberta = await confirmacaoDe(p);
+      return [aberta === '#/confirmation #1001' && !s.chamadas.some((chamada) => chamada.endsWith('/signup')), 'com o relógio do aparelho 3 h atrasado, a sessão vencida é renovada e o pedido sai com o mesmo visitante', aberta, c];
+    },
+  ];
+  const resultados = await Promise.all(cenas.map((cena) => cena().catch((erro) => [false, 'a cena parou', erro.message.split('\n')[0]])));
+  for (const [ok, rotulo, extra, c] of resultados) {
+    check(ok, rotulo, extra);
+    await c?.close();
   }
 
   check(errors.length === 0, 'nenhum erro de página nem de CSP no console', errors.join(' | '));

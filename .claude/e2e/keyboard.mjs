@@ -539,6 +539,44 @@ if (vez()) {
   check(m.depois.avisos === 1 && m.depois.aviso, `pagamento em 390×${ALTURA}: mutação — sem a rolagem, o aviso cobre o botão`, `${m.depois.topo}–${m.depois.base}`);
 }
 
+// "Tentar de novo" pelo teclado: o botão sai da tela com o aviso, e o foco não pode ir ao body
+if (vez()) {
+  const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
+  const servidor = await simularSupabase(c, PEDIDOS());
+  servidor.fora = true;
+  await seed(c, { ...PEDIU, 'smash-burger:cart:v1': CART });
+  const p = await c.newPage();
+  const foco = () => p.evaluate(() => document.activeElement.textContent.trim());
+  const tentar = async () => {
+    const botao = p.getByRole('button', { name: 'Tentar de novo' });
+    await botao.waitFor({ timeout: 15000 });
+    // Pelo Tab, e não por focus(): o caminho até o aviso também conta
+    for (let i = 0; i < 60 && !(await botao.evaluate((el) => el === document.activeElement)); i += 1) await p.keyboard.press('Tab');
+    await p.waitForTimeout(150);
+    const onde = await p.evaluate(cobertoPor);
+    const anel = await p.evaluate(ringOf);
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(100);
+    return { chegou: onde.nome.includes('Tentar de novo'), coberto: onde.barra, anel: anel.ok };
+  };
+  const relato = [];
+  await openRoute(p, '#/orders', 'Meus pedidos');
+  relato.push(['"Meus pedidos"', await tentar(), await foco(), /^Atualiza/]);
+  await openRoute(p, '#/confirmation', 'Seu pedido');
+  relato.push(['confirmação', await tentar(), await foco(), /^Seu pedido$/]);
+  await openRoute(p, '#/payment', 'Finalizar pedido');
+  await p.locator('input[name="payment-method"][value="cash"]').check({ force: true });
+  await p.getByRole('button', { name: /Confirmar pedido/ }).click();
+  await p.locator('.toast', { hasText: 'Seu carrinho está guardado.' }).waitFor({ timeout: 12000 }).catch(() => {});
+  await p.waitForTimeout(400);
+  relato.push(['pagamento', await tentar(), await foco(), /^(Enviando pedido…|Confirmar pedido)/]);
+  for (const [tela, antes, depois, esperado] of relato) {
+    check(antes.chegou && !antes.coberto && antes.anel, `"Tentar de novo" (${tela}): o Tab chega a ele, com o anel de 3 px e fora da toolbar`, JSON.stringify(antes));
+    check(esperado.test(depois), `"Tentar de novo" (${tela}): depois do Enter, o foco fica na página`, depois.slice(0, 60));
+  }
+  await c.close();
+}
+
 // "Meus pedidos": o "Atualizar" pelo teclado não perde o foco, e o anel do "Ver itens" fica por dentro
 if (vez()) {
   const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });

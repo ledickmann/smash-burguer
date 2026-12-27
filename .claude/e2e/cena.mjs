@@ -1,7 +1,7 @@
 /* global process */
-// A cena do docs/evolucao/PLAN.md (seções 1 e 6), no servidor real: passos 1 e 4. O 2 e o 3 entram na fase 2b, e o
-// 5, com o servidor bloqueado, na etapa c da 2a. Cada execução cria dois visitantes e dois pedidos, e a rede tem
-// limite de cerca de 30 visitantes novos por hora: para repetir muito, use o flow.mjs, que simula o servidor.
+// A cena do docs/evolucao/PLAN.md (seções 1 e 6), no servidor real: passos 1, 4 e 5. O 2 e o 3 entram na fase 2b.
+// Cada execução cria dois visitantes e quatro pedidos, e a rede tem limite de cerca de 30 visitantes novos por hora:
+// para repetir muito, use o flow.mjs, que simula o servidor.
 // uso: node cena.mjs
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -107,6 +107,55 @@ await Promise.all(visitantes.map(async ({ page, ok, erros, w }, i) => {
   const sumiu = norm(await limpo.page.locator('.confirmation-page .empty-state__title').textContent({ timeout: 15000 }).catch(() => ''));
   ok(sumiu === 'Não encontramos esse pedido', 'nem com o número do pedido gravado à mão', sumiu);
   ok(erros.length === 0 && limpo.erros.length === 0, 'nenhum erro de página nem de CSP no console', [...erros, ...limpo.erros].join(' | '));
+}));
+
+// Passo 5. O mesmo visitante, com o endereço do Supabase bloqueado e depois liberado no meio do pedido
+await Promise.all(visitantes.map(async ({ page, ok, erros, w, id }) => {
+  const SUPABASE = 'https://*.supabase.co/**';
+  const foto = async (tela) => { if (OUT) await page.screenshot({ path: `${OUT}/cena-${tela}-${w}.png` }); };
+  const aviso = async () => {
+    await page.locator('.toast').waitFor({ timeout: 15000 }).catch(() => {});
+    return norm(await page.locator('.toast__message').textContent({ timeout: 1000 }).catch(() => ''));
+  };
+  const cta = page.locator('.order-summary__cta button');
+  await page.route(SUPABASE, (rota) => rota.abort());
+
+  await page.goto(BASE + '#/orders');
+  await page.reload();
+  const lista = norm(await page.locator('.orders-page .empty-state__title').textContent({ timeout: 15000 }).catch(() => ''));
+  ok(lista === 'Não conseguimos carregar seus pedidos agora', 'sem servidor, "Meus pedidos" avisa em vez de dizer que não há pedidos', lista);
+  await foto('sem-servidor-pedidos');
+
+  await page.goto(BASE + '#/');
+  await page.reload();
+  await page.getByRole('button', { name: 'Adicionar X-Salada', exact: true }).click();
+  await page.locator('dialog[open] .dialog__footer button').click();
+  await page.locator('a.m3-fab').click();
+  await page.getByRole('link', { name: 'Finalizar pedido' }).click();
+  await page.locator('label.payment-option', { hasText: 'PIX' }).click();
+  await cta.click();
+  const texto = await aviso();
+  ok(texto === 'Não conseguimos enviar o pedido agora. Seu carrinho está guardado. Tente de novo em instantes.', 'sem servidor, a loja abre e o pagamento avisa', texto);
+  await foto('sem-servidor-pagamento');
+  await page.reload();
+  const depois = norm(await cta.textContent());
+  ok(depois === 'Confirmar pedido · R$ 20,90', 'o carrinho continua lá depois de recarregar', depois);
+
+  await cta.click();
+  await aviso();
+  await page.unroute(SUPABASE);
+  const resposta = page.waitForResponse((r) => r.url().endsWith('/rpc/place_order') && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Tentar de novo' }).click();
+  const { result, order } = await (await resposta).json();
+  await page.locator('dl.confirmation-page__dados').waitFor({ timeout: 15000 }).catch(() => {});
+  ok(result === 'created' && page.url().endsWith('#/confirmation'), 'com o servidor de volta, "Tentar de novo" faz o pedido', `${result} #${order?.id}`);
+  await page.getByRole('link', { name: 'Ver meus pedidos' }).click();
+  await page.locator('.order-card').nth(1).waitFor({ timeout: 15000 }).catch(() => {});
+  const numeros = (await cartoes(page)).map((c) => c.numero).join();
+  ok(numeros === `Pedido #${order?.id},Pedido #${id}`, 'e "Meus pedidos" tem só os dois, sem pedido em dobro', numeros);
+  // A chamada bloqueada sai no console; a CSP, não pode
+  const csp = erros.filter((erro) => erro.includes('Content Security Policy'));
+  ok(csp.length === 0, 'nenhum erro de CSP no console', csp.join(' | '));
 }));
 
 for (const { w, relato } of visitantes) {

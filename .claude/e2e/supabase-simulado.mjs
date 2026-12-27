@@ -10,9 +10,9 @@ const PRECOS = {
 };
 const ADICIONAIS = { Bacon: 3.5, Ovo: 2.5, 'Queijo Cheddar': 3 };
 
-const sessao = () => ({
-  access_token: 'acesso-simulado',
-  refresh_token: 'renova-simulado',
+const sessao = (nome = 'simulado') => ({
+  access_token: `acesso-${nome}`,
+  refresh_token: `renova-${nome}`,
   token_type: 'bearer',
   expires_in: 3600,
   expires_at: Math.floor(Date.now() / 1000) + 3600,
@@ -37,10 +37,11 @@ export const pedido = (id, escolhas, mudancas = {}) => {
 
 /**
  * `alvo` é o contexto ou a página. O objeto devolvido pode mudar no meio do roteiro: `pedidos` (do mais novo ao
- * mais antigo), `atraso` em ms, `resposta` (o próximo retorno do place_order) e `fora` (sem rede).
+ * mais antigo), `atraso` em ms, `resposta` (o próximo retorno do place_order), `fora` (sem rede), `vencida` (o servidor
+ * só aceita a sessão renovada) e `apagado` (a limpeza levou o visitante que o navegador ainda guarda).
  */
 export async function simularSupabase(alvo, { pedidos = [], atraso = 0 } = {}) {
-  const servidor = { pedidos, atraso, resposta: null, fora: false, chamadas: [] };
+  const servidor = { pedidos, atraso, resposta: null, fora: false, vencida: false, apagado: false, chamadas: [] };
   const envios = new Map();
   const pedir = (corpo) => {
     if (servidor.resposta) {
@@ -60,6 +61,14 @@ export async function simularSupabase(alvo, { pedidos = [], atraso = 0 } = {}) {
     return { result: 'created', order: novo };
   };
 
+  const recusa = (pathname, antiga) => {
+    if (servidor.apagado && pathname === '/auth/v1/token') return [400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }];
+    if (!antiga) return null;
+    if (servidor.vencida && pathname.startsWith('/rest/')) return [401, { code: 'PGRST303', message: 'JWT expired' }];
+    if (servidor.apagado && pathname === '/rest/v1/rpc/place_order') return [409, { code: '23503', message: 'violates foreign key constraint' }];
+    return null;
+  };
+
   await alvo.route('https://*.supabase.co/**', async (rota) => {
     const requisicao = rota.request();
     const { pathname } = new URL(requisicao.url());
@@ -67,11 +76,14 @@ export async function simularSupabase(alvo, { pedidos = [], atraso = 0 } = {}) {
     if (servidor.fora) return rota.abort();
     // Sem o unref, um atraso longo seguraria o processo depois do fim do roteiro
     if (servidor.atraso) await new Promise((resolve) => setTimeout(resolve, servidor.atraso).unref());
-    let json = sessao();
+    const headers = { 'access-control-allow-origin': '*' };
+    const recusada = recusa(pathname, requisicao.headers().authorization === 'Bearer acesso-simulado');
+    if (recusada) return rota.fulfill({ status: recusada[0], json: recusada[1], headers }).catch(() => {});
+    let json = sessao({ '/auth/v1/token': 'renovado', '/auth/v1/signup': 'novo' }[pathname]);
     if (pathname === '/rest/v1/rpc/place_order') json = pedir(requisicao.postDataJSON());
     else if (pathname === '/rest/v1/orders') json = servidor.pedidos;
     // A página pode ter fechado durante o atraso
-    return rota.fulfill({ json, headers: { 'access-control-allow-origin': '*' } }).catch(() => {});
+    return rota.fulfill({ json, headers }).catch(() => {});
   });
   return servidor;
 }
