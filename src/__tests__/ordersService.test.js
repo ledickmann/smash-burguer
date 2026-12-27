@@ -214,7 +214,7 @@ describe('createOrder', () => {
     expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-antigo');
   });
 
-  it.each([429, 402, 540, 544])('com %i na renovação, é offline e o visitante continua o mesmo', async (status) => {
+  it.each([401, 402, 403, 404, 429, 540, 544])('com %i na renovação, é offline e o visitante continua o mesmo', async (status) => {
     vi.useFakeTimers();
     guardar(sessao('antigo', -60));
     servidor[RENOVACAO] = responde({ message: 'tente mais tarde' }, status);
