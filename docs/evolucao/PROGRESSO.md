@@ -5,7 +5,7 @@ A memória de uma sessão para a outra. O plano é o [PLAN.md](./PLAN.md); o for
 | Fase | Situação | Branch |
 |---|---|---|
 | 1. Etapas 11 e 12 do visual | **pronta** e publicada em 27/12/2026 (PRs #68 e #69), junto com as correções de dependências (#70 e #71) | `claude/fase-1-limpeza-visual` |
-| 2a. Pedir sem conta | **etapa a feita, com um item em aberto**: um aviso do Supabase fora do previsto, à espera do Lucas. As etapas b e c não começaram | `claude/fase-2a-pedido-sem-conta` |
+| 2a. Pedir sem conta | **etapa a pronta**. As etapas b e c não começaram | `claude/fase-2a-pedido-sem-conta` |
 | 2b em diante | não começou | — |
 
 ## Fase 1: etapas 11 e 12 do visual (27/12/2026)
@@ -79,7 +79,7 @@ Depois da correção (`80d2e08`), o mesmo agente reconferiu o acervo: 0 diferen�
 | O visitante B não encontra o pedido do A, nem pelo número; quem não tem identificação não lê nenhum | **passou** | Mesma prova: B recebe lista vazia pelo número e na lista; sem identificação, `42501` para ler e para pedir | `b7bf421` |
 | Total diferente não grava, e o mesmo envio repetido não cria dois pedidos | **passou** | Mesma prova: `total_changed` com 75,97 e a lista igual; dois envios simultâneos e um terceiro depois devolvem o mesmo pedido | `b7bf421` |
 | Os testes do banco passam no projeto real e no local | **passou** | `supabase/tests/*.sql`: 130 de 130 (50, 66 e 14) no Postgres 16.16, no 17.12 e no projeto real, dentro de `begin … rollback`. Depois deles, no real, 0 pedidos a mais e a numeração intacta | `b7bf421` |
-| Os avisos de segurança do Supabase são só os previstos no plano | **falhou** | `get_advisors`: 0029 no `place_order` e 0012 em `orders`, previstos, **e um terceiro, não previsto**: "Leaked Password Protection Disabled". Ver "Pendente" | `b7bf421` |
+| Os avisos de segurança do Supabase são só os previstos no plano | **passou, com um aviso a mais aceito pelo Lucas** | `get_advisors`: 0029 no `place_order` e 0012 em `orders`, previstos, e "Leaked Password Protection Disabled", que o plano não previa. Ver "Decisões" | `b7bf421` |
 | Build, lint e a suíte inteira passam, e o site continua igual | **passou** | `vite build` sem avisos; `npx eslint .` com 0 erros; 945 testes em 83 arquivos; `diff -rq` entre o `dist/` de antes da etapa e o atual: nenhuma diferença | `b7bf421` |
 
 #### A sessão testou
@@ -105,6 +105,7 @@ O que mudou em relação ao plano, com o motivo.
 - **Gatilho em `auth.users`, aprovado pelo Lucas em 27/12/2026:** o Supabase deixa o visitante gravar texto livre no próprio cadastro, e 1 MB foi aceito no servidor real. Daria para encher os 500 MB, que são da organização inteira, sem fazer pedido. O gatilho esvazia o campo dos anônimos. Testes: `01_acesso.sql`, itens 48 a 50.
 - **Produto que não existe é `invalid`, e não `unavailable`:** sem linha no banco, não há nome para mostrar. O plano manda desmarcar `active` em vez de apagar.
 - **Renovação da sessão:** só o 400, que é a recusa do serviço de login, encerra o visitante. A biblioteca também o apagaria com 429 (rede congestionada), 540 (projeto pausado) ou 401 e 403 vindos da rede, e a pessoa perderia os pedidos (seção 3.5).
+- **Terceiro aviso do Supabase, aceito pelo Lucas em 27/12/2026:** "Leaked Password Protection Disabled" pede para recusar senhas vazadas. O projeto não tem senha: só o login anônimo está ligado, e nenhum usuário tem e-mail ou senha. A proteção só existe no plano pago. Se um login com senha for ligado um dia, o aceite deixa de valer.
 - **Prazo de 10 s em dois lugares:** cancela cada chamada e também a etapa inteira, porque sem rede a biblioteca insiste na renovação por até 30 s.
 - **Testes do banco numa saída só:** cada arquivo junta as linhas do pgTAP e as mostra no fim, porque o conector só devolve o último resultado. O `restart` da numeração no começo é desfeito pelo `rollback`; sem ele, cada rodada gastaria números de pedidos.
 
@@ -117,7 +118,6 @@ Dois agentes que não escreveram o código.
 
 #### Pendente
 
-- **Só o Lucas decide: o terceiro aviso do Supabase.** Ele pede para recusar senhas vazadas. O projeto não tem senha: só o login anônimo está ligado, e nenhum usuário tem e-mail ou senha. A proteção só existe no plano pago. Enquanto não houver um "aceito", o item acima fica como falhou.
 - **Só o Lucas confere, opcional:** o Realtime aceita mensagens de quem tem a chave pública. Não expõe dados, e o site não o usa; dá para desligar o acesso público nas configurações do Realtime.
 - **Dados de teste no servidor:** os pedidos e visitantes desta etapa ficam no banco até a etapa c, porque a limpeza de 7 dias ainda não existe.
 - **Não provado no servidor real:** o visitante apagado com a sessão ainda no navegador. Está coberto no banco (erro `23503`) e no serviço, com o servidor simulado. Dá para provar na etapa c, com a limpeza.
