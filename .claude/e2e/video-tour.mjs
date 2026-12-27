@@ -63,7 +63,9 @@ const page = await ctx.newPage();
 
 const wait = (ms) => page.waitForTimeout(ms);
 const caption = (text) => page.evaluate((t) => window.__caption?.(t), text);
+// A navegação é pela pílula da barra (SPEC-material §4.1) e o carrinho, pelo FAB
 // As categorias do Cardápio são rádios nativos escondidos (etapa 6): o toque e o clique vão no rótulo
+const pilula = (nome) => page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: nome, exact: true });
 const categoria = (nome) => page.locator('.category-tabs__opcao', { has: page.getByRole('radio', { name: nome, exact: true }) });
 const press = async (locator) => {
   await locator.scrollIntoViewIfNeeded();
@@ -118,11 +120,10 @@ if (isPhone) {
   await wait(1800);
   await scrollTour(520, 1000);
 
-  // 2. Menu mobile → Cardápio
-  await caption('Menu do celular');
-  await press(page.getByRole('button', { name: 'Menu principal' }));
+  // 2. Barra flutuante → Cardápio
+  await caption('A barra do pé leva a qualquer tela');
   await wait(1300);
-  await press(page.getByRole('link', { name: 'Cardápio' }).first());
+  await press(pilula('Cardápio'));
   await wait(1200);
   await caption('Cardápio');
   await scrollBy(420, 1200);
@@ -166,7 +167,7 @@ if (isPhone) {
   await wait(2000);
 
   // 5. Carrinho: quantidade, remover e desfazer
-  await press(page.locator('.cart-badge'));
+  await press(page.locator('a.m3-fab'));
   await wait(1200);
   await caption('Carrinho');
   await wait(1400);
@@ -212,7 +213,7 @@ if (isPhone) {
   await scrollTour(450, 950);
 
   // 2. Cardápio: o card do M3 (sem tilt), personalizar e o retorno "Adicionado"
-  await press(page.getByRole('link', { name: 'Cardápio' }).first());
+  await press(pilula('Cardápio'));
   await wait(1200);
   await caption('Cardápio: os cards do M3, sem reação ao mouse');
   await scrollBy(380, 1100);
@@ -236,7 +237,7 @@ if (isPhone) {
   await wait(2400);
 
   // 3. Carrinho
-  await press(page.locator('.cart-badge'));
+  await press(page.locator('a.m3-fab'));
   await wait(1300);
   await caption('Carrinho');
   await wait(2200);

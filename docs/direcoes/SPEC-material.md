@@ -495,12 +495,11 @@ Os valores das curvas `linear()` são copiados inteiros do `_tokens.scss` do mat
 
 | Token | Brasa | Material | Uso que fica |
 |---|---|---|---|
-| `--dur-instant` | 80ms | 50ms | Sem uso desde a etapa 10 (era o aperto do `.btn--legado`); a etapa 11 decide se sai |
+| `--dur-instant` | 80ms | 50ms | Sem uso na produção desde a etapa 10 (era o aperto do `.btn--legado`) |
 | `--dur-fast` | 150ms | 150ms | Teto do movimento reduzido; hover |
 | `--dur-base` | 240ms | 250ms | Diálogo; parte do tempo do retorno "Adicionado" |
 | `--dur-slow` | 400ms | 400ms | Sheet mobile, gaveta do admin |
 | `--dur-hold` | 1200ms | 1200ms | Tempo do retorno "Adicionado" (o JS lê) |
-| `--dur-stagger` | 40ms | 40ms | Sai com o odômetro (§7.8) |
 | `--dur-spin` | 800ms | 800ms | Spinner de `loading` |
 
 **Apelidos:** `--ease-out` → `var(--m3-ease-emphasized-decelerate)`, `--ease-in-out` → `var(--m3-ease-standard)`, `--ease-spring` → `var(--m3-mola-espacial-rapida)`.
@@ -721,14 +720,24 @@ O CLAUDE.md descreve a Brasa (`SPEC.md`, tokens, assinatura, chaves). Atualizá-
 
 ### 4.4 Arquivos removidos
 
-Removidos no fim (§12, etapa 11), depois de não haver mais referências:
+Removidos na etapa 11 (§12), em 27/12/2026, depois de não haver mais referências:
 - **Moldura da Brasa:** `src/components/layout/TheNavbar.vue`, `TheFooter.vue`, `TheFooterContactInfo.vue`, `TheFooterSocialMediaLinks.vue` e as folhas `_navbar.scss`, `_footer.scss`, `_footer-contact.scss` e `_footer-social.scss`.
 - **Carrinho na navbar:** `src/components/CartBadge.vue` e `_cart-badge.scss`.
 - **Home da Brasa:** `src/components/CarouselBurguer.vue` e `_carousel.scss`. O `BannerComponent.vue`, o `_banner.scss`, o `BannerComponent.test.js` e o `--gradient-scrim` também saem: o desenho do Cardápio tirou o banner (etapa 6). A imagem `banner-burger-black` fica.
 - **Card da Brasa:** `src/components/ProductCard.vue` e `_product-card.scss` (sem uso na produção desde a etapa 9; só o `CarouselBurguer.vue`, também sem uso, ainda o importa); `src/composables/useTilt.js`.
-- **Montador:** `src/components/BurgerStack.vue`, só se a decisão (f) o tirar.
-- **Tokens sem uso:** `--color-sheen`, `--glow-hero`, `--glow-accent`, `--underline-active`, `--dur-stagger` e, se o banner sair, `--gradient-scrim`; os apelidos pela decisão (a).
-- **Exploração:** nada do acervo sai. Só `src/direcoes/estilos/material/`, se a decisão (e) for apagá-la.
+- **Montador:** o `src/components/BurgerStack.vue` fica (decisão f).
+- **Tokens:** `--color-sheen`, `--glow-hero`, `--glow-accent`, `--underline-active`, `--dur-stagger`, `--gradient-scrim` e os apelidos (decisão a), menos os seis que o índice do acervo lê e o `--radius-round`, que as Homes do acervo usam. O `--dur-spin` fica: gira os indicadores de carregamento.
+- **Pacotes:** `vue3-carousel` (decisão i) e `@fortawesome/free-brands-svg-icons`, sem uso com o rodapé antigo.
+- **Ícones do plugin:** `circle-plus`, `circle-minus`, `square-xmark`, `tent-arrow-turn-left`, `arrow-right`, `chevron-left`, `facebook-f` e `instagram`. O `fontawesome.test.js` reprova ícone registrado sem uso e ícone pedido sem registro.
+- **Exploração:** nada do acervo sai (decisão e).
+
+**Tokens que entraram no lugar de apelidos sem papel no M3:**
+
+| Token | Valor | No lugar de |
+|---|---|---|
+| `--m3-titulo-pagina` | `clamp(2.25rem, 1.8rem + 1.6vw, 2.8125rem)` | `--text-page` (regra global do `h1`; mesmo valor) |
+| `--m3-titulo-pagina-linha` | `1.12` | `--leading-display` (mesmo valor) |
+| `--focus-color` | `var(--m3-secondary)` | `--color-focus`: a regra global do `:focus-visible` o lê, e a prensa do hero o redefine (`--m3-prensa-foco`), porque o secondary some sobre o disco em primary |
 
 ---
 
@@ -1076,7 +1085,7 @@ Cada etapa termina com `build`, `eslint .` e `vitest run` sem erros e uma confer
 8. **Login, cadastro e perfil** (depois da pesquisa de campos e do desenho): §5.8 e §5.9.
 9. **Admin** (depois do desenho): §5.11.
 10. **Componentes base restantes** (depois da pesquisa e do desenho): `AppToast`, `BaseDialog`, `EmptyState`, `QuantityStepper`.
-11. **Limpeza:** apagar os arquivos da §4.4 e os apelidos (decisão a); acertar os ícones do plugin; `vue3-carousel` (decisão i: sai, porque a Home ficou sem carrossel na etapa 5a) e a pasta do material (decisão e), com o acervo ficando; README e TESTING; as buscas da §13.2.
+11. **Limpeza** (feita em 27/12/2026, na fase 1 de `docs/evolucao/PLAN.md`; o que saiu está na §4.4): apagar os arquivos da §4.4 e os apelidos (decisão a); acertar os ícones do plugin; `vue3-carousel` (decisão i: sai, porque a Home ficou sem carrossel na etapa 5a) e a pasta do material (decisão e), com o acervo ficando; README e TESTING; as buscas da §13.2.
 12. **Verificação ponta a ponta (§13).**
 
 ---
@@ -1102,12 +1111,12 @@ O `vitest run` inclui os testes do acervo (`src/direcoes/**/__tests__/`) e o `di
 
 ### 13.2 Buscas no código
 
-Cada comando abaixo deve retornar **zero** linhas. A exceção da §13.2 do `SPEC.md` para os `_tokens.scss` de `src/direcoes/` continua, por causa do acervo.
+Cada comando abaixo deve retornar **zero** linhas. A exceção da §13.2 do `SPEC.md` para os `_tokens.scss` de `src/direcoes/` continua, por causa do acervo. As buscas de cor, de papel, de fonte, de apelido e de arquivo removido pulam `__tests__`, onde os testes citam esses nomes de propósito. O padrão que começa por `--` vai em `-e`: com `--` antes dele, o `rg` leria os `--glob` como pastas.
 
 ```bash
 # Cores, gradientes, sombras, durações e camadas só nos tokens (exceções: BurgerStack, assinatura de autoria e os tokens das direções)
-rg -n "#[0-9a-fA-F]{3,8}\b" src --glob '!**/base/_tokens.scss' --glob '!**/BurgerStack.vue' --glob '!**/AssinaturaEncaixe.vue' --glob '!**/*.json' --glob '!**/direcoes/**/_tokens.scss'
-rg -n "rgba?\(|hsla?\(" src --glob '!**/base/_tokens.scss' --glob '!**/BurgerStack.vue' --glob '!**/direcoes/**/_tokens.scss'
+rg -n "#[0-9a-fA-F]{3,8}\b" src --glob '!**/__tests__/**' --glob '!**/base/_tokens.scss' --glob '!**/BurgerStack.vue' --glob '!**/AssinaturaEncaixe.vue' --glob '!**/*.json' --glob '!**/direcoes/**/_tokens.scss'
+rg -n "rgba?\(|hsla?\(" src --glob '!**/__tests__/**' --glob '!**/base/_tokens.scss' --glob '!**/BurgerStack.vue' --glob '!**/direcoes/**/_tokens.scss'
 rg -n "z-index:\s*-?[0-9]" src
 rg -n "(transition|animation)[^;]*[0-9]+m?s" src --glob '!**/base/_tokens.scss' --glob '!**/direcoes/**/_tokens.scss'
 
@@ -1117,17 +1126,18 @@ rg -n "!important|outline:\s*none|transition:\s*all|respond-to\(" src --glob '!*
 # Troca de forma só por transform e opacidade: nenhuma transição de forma, tamanho ou posição
 rg -n "(transition|transition-property)[^;]*(border-radius|clip-path|inset|width|height|margin|padding|top|left)" src --glob '!**/AssinaturaEncaixe.vue'
 
-# Papéis do M3 definidos só nos tokens (as propriedades locais usam --m3-botao-, --m3-hero-, --m3-item- e --m3-prensa-)
-rg -n -- "--m3-[a-z0-9-]+\s*:" src --glob '!**/base/_tokens.scss' --glob '!**/direcoes/**' | rg -v -- "--m3-(botao|hero|item|prensa)-"
+# Papéis do M3 definidos só nos tokens (as propriedades locais usam --m3-botao-, --m3-hero-, --m3-item- e --m3-prensa-;
+# o painel, sem a barra flutuante, zera a --m3-barra-reserva no _admin-layout.scss)
+rg -n -e "--m3-[a-z0-9-]+\s*:" src --glob '!**/__tests__/**' --glob '!**/base/_tokens.scss' --glob '!**/direcoes/**' | rg -v -e "--m3-((botao|hero|item|prensa)-|barra-reserva)"
 
 # Fontes da Brasa fora da produção (o acervo pode usá-las)
-rg -n -i "bebas|archivo" src index.html --glob '!**/direcoes/**'
+rg -n -i "bebas|archivo" src index.html --glob '!**/__tests__/**' --glob '!**/direcoes/**'
 
-# Apelidos da migração (só depois da etapa 11, se a decisão a for aceita; o --radius-round fica)
-rg -n -- "var\(--(color|text|font|leading|elev|ease)-|var\(--radius-(sm|md|lg)\)" src --glob '!**/direcoes/**' --glob '!**/AssinaturaEncaixe.vue'
+# Apelidos da Brasa (os seis do índice do acervo e o --radius-round ficam definidos nos tokens, sem uso na produção)
+rg -n -e "var\(--(color|text|font|leading|elev|ease)-|var\(--radius-(sm|md|lg)\)" src --glob '!**/__tests__/**' --glob '!**/direcoes/**' --glob '!**/AssinaturaEncaixe.vue'
 
-# Arquivos removidos sem referência
-rg -n "TheNavbar|TheFooter|CartBadge|CarouselBurguer|useTilt|ProductCard|MolduraDirecao|useEstiloAtivo" src --glob '!**/direcoes/**'
+# Arquivos removidos sem referência (\bTheNavbar\b não casa com o TheNavbarAdmin, do painel)
+rg -n "\bTheNavbar\b|TheFooter|CartBadge|CarouselBurguer|BannerComponent|useTilt|ProductCard|MolduraDirecao|useEstiloAtivo" src --glob '!**/__tests__/**' --glob '!**/direcoes/**'
 
 # Microcopy provisória fora da exploração
 rg -n "provisório" src --glob '!**/direcoes/**'
@@ -1138,8 +1148,9 @@ rg -n "toFixed\(" src
 # Uma só grafia da marca
 rg -n -i "smash burgers|smash burguer|smashburguer" src index.html public
 
-# Nenhum texto em inglês que existia na interface
-rg -n "Address|Working Hours|Follow Us|Search\.\.\.|First Name|Last Name|\"Password\"|Status: pending" src
+# Nenhum texto em inglês que existia na interface ("Address" fica de fora até a fase 6 do plano de
+# evolução: casa com o código do CEP, como o useManualAddress)
+rg -n "Working Hours|Follow Us|Search\.\.\.|First Name|Last Name|\"Password\"|Status: pending" src
 ```
 
 **Build:** a busca de `TESTING.md` no `dist/` (por `direcoes`, `data-direcao`, "Direções visuais", "provisório", os prefixos de token dos estilos e os nomes das fontes novas) muda: o prefixo `--m3-` e "Roboto" passam a existir no build. Continuam proibidos `direcoes`, `data-direcao`, "Direções visuais", "provisório", os prefixos de token do esqueumorfismo e do neumorfismo e "Courier Prime" e "Nunito" (e "Archivo" e "Bebas", se elas passarem ao acervo pela decisão b).
