@@ -13,16 +13,32 @@ const REFRESH_REFUSED = 400;
 const withoutServerTime = async (response) =>
   new Response(JSON.stringify({ ...(await response.json()), expires_at: undefined }));
 
+const parse = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
+// Outra aba, ou outra tentativa, pode já ter gravado uma sessão boa. O signOut da biblioteca espera o servidor entre
+// conferir e apagar, e levaria a boa junto
+export const forgetVisitor = (refreshToken) => {
+  if (parse(localStorage.getItem(VISITOR_KEY))?.refresh_token === refreshToken) localStorage.removeItem(VISITOR_KEY);
+};
+
 // Sem o cancelamento, um login anônimo esquecido poderia responder depois e trocar o visitante que já pediu
 const fetchFromSupabase = async (url, init) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CALL_TIMEOUT);
   try {
     const response = await fetch(url, { ...init, signal: controller.signal });
-    // Só a recusa do serviço de login encerra o visitante. A biblioteca também apagaria a sessão com 429 (muita
-    // gente na rede) ou 540 (projeto pausado), e a pessoa perderia os pedidos; como falha de rede, a sessão fica
-    if (!response.ok && url.includes(REFRESH_PATH) && response.status !== REFRESH_REFUSED) {
-      throw new Error(`renovação da sessão sem resposta: ${response.status}`);
+    if (url.includes(REFRESH_PATH) && !response.ok) {
+      // Só a recusa do serviço de login encerra o visitante. A biblioteca também apagaria a sessão com 429 (muita
+      // gente na rede) ou 540 (projeto pausado), e a pessoa perderia os pedidos; como falha de rede, a sessão fica
+      if (response.status !== REFRESH_REFUSED) throw new Error(`renovação da sessão sem resposta: ${response.status}`);
+      // A biblioteca junta as renovações em curso: só aqui se sabe qual sessão foi recusada
+      forgetVisitor(parse(init.body).refresh_token);
     }
     const isNewSession = response.ok && (url.includes(SIGNUP_PATH) || url.includes(REFRESH_PATH));
     return isNewSession ? await withoutServerTime(response) : response;
@@ -60,22 +76,6 @@ export const getSupabase = () => {
 export const discardSupabase = () => {
   client?.then((supabase) => supabase.auth.dispose(), () => {});
   client = null;
-};
-
-const parse = (text) => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-};
-
-export const savedRefreshToken = () => parse(localStorage.getItem(VISITOR_KEY))?.refresh_token;
-
-// Outra aba, ou outra tentativa, pode já ter gravado uma sessão boa. O signOut da biblioteca espera o servidor entre
-// conferir e apagar, e levaria a boa junto
-export const forgetVisitor = (refreshToken) => {
-  if (savedRefreshToken() === refreshToken) localStorage.removeItem(VISITOR_KEY);
 };
 
 export const hasVisitor = () => {

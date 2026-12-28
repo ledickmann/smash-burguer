@@ -305,12 +305,14 @@ describe('com o relógio atrasado depois de a sessão começar, a vencida parece
     expect(tokenDe(chamadas(PEDIR)[1])).toBe('Bearer acesso-renovado');
   });
 
-  it('se o visitante foi apagado, a lista fica vazia e o pedido sai com outro', async () => {
+  it('se o visitante foi apagado, a lista fica vazia, e a sessão sai do navegador', async () => {
     servidor[RENOVACAO] = recusada;
     expect(await listOrders()).toEqual({ result: 'ok', orders: [] });
     expect(localStorage.getItem(VISITOR_KEY)).toBeNull();
+  });
 
-    guardar(sessao('antigo'));
+  it('se o visitante foi apagado, o pedido sai com outro', async () => {
+    servidor[RENOVACAO] = recusada;
     expect((await createOrder(envio)).result).toBe('created');
     expect(tokenDe(chamadas(PEDIR).at(-1))).toBe('Bearer acesso-novo');
   });
@@ -357,30 +359,60 @@ describe('com o relógio atrasado depois de a sessão começar, a vencida parece
     expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-outra-aba');
   });
 
-  it('duas buscas juntas dividem a renovação, e a recusa dela não encerra a sessão que outra aba gravou no meio', async () => {
-    const recusas = [];
-    const listar = servidor[LISTAR];
-    servidor[LISTAR] = async (url, init) => {
-      if (tokenDe([url, init]) === 'Bearer acesso-antigo') await new Promise((resolve) => recusas.push(resolve));
-      return listar(url, init);
+  describe('duas buscas juntas dividem a renovação, e outra aba grava a dela no meio', () => {
+    let soltarBusca;
+    let soltarRenovacao;
+    beforeEach(() => {
+      soltarBusca = [];
+      soltarRenovacao = null;
+      const listar = servidor[LISTAR];
+      servidor[LISTAR] = async (url, init) => {
+        if (tokenDe([url, init]) === 'Bearer acesso-antigo') await new Promise((resolve) => soltarBusca.push(resolve));
+        return listar(url, init);
+      };
+    });
+    const renovarCom = (resposta) => {
+      servidor[RENOVACAO] = () => new Promise((resolve) => (soltarRenovacao = () => resolve(resposta())));
     };
-    let renovar;
-    servidor[RENOVACAO] = () => new Promise((resolve) => (renovar = () => resolve(recusada())));
-    const buscas = [listOrders(), listOrders()];
-    await vi.waitFor(() => expect(recusas).toHaveLength(2));
+    const espera = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-    recusas[0]();
-    await vi.waitFor(() => expect(renovar).toBeDefined());
-    guardar(sessao('outra-aba'));
-    recusas[1]();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    renovar();
+    describe.each([
+      ['aceita', responde(sessao('renovado'))],
+      ['recusada', recusada],
+    ])('com a renovação %s', (_, resposta) => {
+      const lista = { result: 'ok', orders: [pedido] };
 
-    expect(await Promise.all(buscas)).toEqual([
-      { result: 'ok', orders: [pedido] },
-      { result: 'ok', orders: [pedido] },
-    ]);
-    expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-outra-aba');
+      it('as duas recebem 401', async () => {
+        renovarCom(resposta);
+        const buscas = [listOrders(), listOrders()];
+        await vi.waitFor(() => expect(soltarBusca).toHaveLength(2));
+        soltarBusca[0]();
+        await vi.waitFor(() => expect(soltarRenovacao).not.toBeNull());
+        guardar(sessao('outra-aba'));
+        soltarBusca[1]();
+        await espera();
+        soltarRenovacao();
+
+        expect(await Promise.all(buscas)).toEqual([lista, lista]);
+        expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-outra-aba');
+      });
+
+      it('uma recebe 401 e, na outra, a biblioteca já viu a sessão vencida', async () => {
+        renovarCom(resposta);
+        const primeira = listOrders();
+        await vi.waitFor(() => expect(soltarBusca).toHaveLength(1));
+        guardar(sessao('antigo', -60));
+        const segunda = listOrders();
+        await vi.waitFor(() => expect(soltarRenovacao).not.toBeNull());
+        guardar(sessao('outra-aba'));
+        soltarBusca[0]();
+        await espera();
+        soltarRenovacao();
+
+        expect(await Promise.all([primeira, segunda])).toEqual([lista, lista]);
+        expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-outra-aba');
+      });
+    });
   });
 
   it('se o servidor recusa também a renovada, desiste em vez de insistir', async () => {
@@ -396,19 +428,22 @@ describe('o celular que dorme no meio da renovação, sem rede', () => {
   it.each([
     ['vencida', -60],
     ['que só o servidor recusa', 3600],
-  ])('com a sessão %s, é offline e o visitante continua o mesmo', async (_, expiraEm) => {
+  ])('com a sessão %s, é offline, e o toque seguinte pede com o mesmo visitante', async (_, expiraEm) => {
     vi.useFakeTimers();
     guardar(sessao('antigo', expiraEm));
     servidor[PEDIR] = vencida(responde({ result: 'created', order: linha }));
     servidor[RENOVACAO] = semRede;
     const resultado = createOrder(envio);
     await vi.advanceTimersByTimeAsync(100);
-    vi.setSystemTime(Date.now() + 3_600_000);
+    vi.setSystemTime(Date.now() + 40_000);
     await vi.advanceTimersByTimeAsync(5_000);
 
     expect(await resultado).toEqual({ result: 'offline' });
-    expect(chamadas(LOGIN)).toHaveLength(0);
     expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-antigo');
+
+    servidor[RENOVACAO] = responde(sessao('renovado'));
+    expect((await createOrder(envio)).result).toBe('created');
+    expect(chamadas(LOGIN)).toHaveLength(0);
   });
 });
 

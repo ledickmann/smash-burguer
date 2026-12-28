@@ -6,7 +6,6 @@ import {
   forgetVisitor,
   getSupabase,
   hasVisitor,
-  savedRefreshToken,
 } from '@/services/supabaseClient';
 
 const FOREIGN_KEY_VIOLATION = '23503';
@@ -44,28 +43,16 @@ const currentSession = async (supabase) => {
   return data.session;
 };
 
-// A biblioteca junta as renovações em curso. Sem juntar aqui também, a recusa da primeira encerraria a sessão que outra
-// aba gravou no meio
-let pendingRenewal = null;
-
 // O relógio do aparelho pode mudar com a sessão aberta: atrasado, ele deixa passar a vencida, e só o servidor a recusa
-const renewSession = (supabase) => {
-  pendingRenewal ??= (async () => {
-    const refreshToken = savedRefreshToken();
-    const { error } = await withTimeout(supabase.auth.refreshSession());
-    if (isNetworkFailure(error)) throw error;
-    // Visitante apagado pela limpeza: pelo mesmo relógio, a biblioteca guardaria a sessão morta
-    if (error) forgetVisitor(refreshToken);
-  })().finally(() => {
-    pendingRenewal = null;
-  });
-  return pendingRenewal;
+const renewSession = async (supabase) => {
+  const { error } = await supabase.auth.refreshSession();
+  if (isNetworkFailure(error)) throw error;
 };
 
 const withValidSession = async (supabase, call) => {
   const response = await call();
   if (response?.status !== UNAUTHORIZED) return response;
-  await renewSession(supabase);
+  await withTimeout(renewSession(supabase));
   return call();
 };
 
