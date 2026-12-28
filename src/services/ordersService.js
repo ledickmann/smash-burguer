@@ -33,20 +33,18 @@ const guarded = async (work) => {
   }
 };
 
-const isNetworkFailure = (error) => error?.name === 'AuthRetryableFetchError';
-
-// `null` sem visitante ou com a renovação recusada, porque a limpeza o apagou. Falha de rede não é
-// recusa: criar outro visitante aqui faria a pessoa perder os pedidos
+// A sessão recusada já saiu do navegador. Se ainda há uma guardada, a renovação falhou, e não o visitante: criar outro
+// aqui faria a pessoa perder os pedidos
 const currentSession = async (supabase) => {
   const { data, error } = await supabase.auth.getSession();
-  if (isNetworkFailure(error)) throw error;
+  if (!data.session && hasVisitor()) throw new Error('sessão não renovada', { cause: error });
   return data.session;
 };
 
 // O relógio do aparelho pode mudar com a sessão aberta: atrasado, ele deixa passar a vencida, e só o servidor a recusa
 const renewSession = async (supabase) => {
   const { error } = await supabase.auth.refreshSession();
-  if (isNetworkFailure(error)) throw error;
+  if (error?.name === 'AuthRetryableFetchError') throw error;
 };
 
 const withValidSession = async (supabase, call) => {

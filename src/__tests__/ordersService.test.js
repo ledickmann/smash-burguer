@@ -447,6 +447,40 @@ describe('o celular que dorme no meio da renovação, sem rede', () => {
   });
 });
 
+describe('o relógio pula 2 h logo depois de outra aba renovar a sessão', () => {
+  let soltarRenovacao;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    guardar(sessao('antigo', -60));
+    soltarRenovacao = null;
+    servidor[RENOVACAO] = () => new Promise((resolve) => (soltarRenovacao = () => resolve(responde(sessao('renovado'))())));
+  });
+  const pular = async () => {
+    await vi.waitFor(() => expect(soltarRenovacao).not.toBeNull());
+    guardar(sessao('outra-aba'));
+    vi.setSystemTime(Date.now() + 7_200_000);
+    servidor[RENOVACAO] = responde(sessao('renovado'));
+    soltarRenovacao();
+  };
+
+  it('o pedido espera o toque seguinte, em vez de sair com outro visitante', async () => {
+    const primeiro = createOrder(envio);
+    await pular();
+    expect(await primeiro).toEqual({ result: 'offline' });
+
+    expect((await createOrder(envio)).result).toBe('created');
+    expect(chamadas(LOGIN)).toHaveLength(0);
+    expect(corpoDe(chamadas(RENOVACAO).at(-1)).refresh_token).toBe('renova-outra-aba');
+  });
+
+  it('a lista diz que falhou, em vez de aparecer vazia', async () => {
+    const primeira = listOrders();
+    await pular();
+    expect(await primeira).toEqual({ result: 'offline' });
+    expect(await listOrders()).toEqual({ result: 'ok', orders: [pedido] });
+  });
+});
+
 // O servidor manda o vencimento com a hora dele. Comparado ao relógio do aparelho, ele faria a sessão recém-criada
 // parecer vencida, ou a vencida parecer boa
 describe.each([
