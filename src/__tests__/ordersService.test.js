@@ -5,7 +5,6 @@ import { SUPABASE_URL } from '@/config/supabase';
 const VISITOR_KEY = 'smash-burger:visitor';
 const LOGIN = '/auth/v1/signup';
 const RENOVACAO = '/auth/v1/token';
-const SAIDA = '/auth/v1/logout';
 const PEDIR = '/rest/v1/rpc/place_order';
 const LISTAR = '/rest/v1/orders';
 
@@ -76,7 +75,6 @@ beforeEach(async () => {
   localStorage.clear();
   servidor = {
     [LOGIN]: responde(sessao('novo')),
-    [SAIDA]: () => new Response(null, { status: 204 }),
     [PEDIR]: responde({ result: 'created', order: linha }),
     [LISTAR]: responde([linha]),
   };
@@ -322,10 +320,41 @@ describe('com o relógio do aparelho atrasado, a sessão vencida parece boa', ()
     servidor[RENOVACAO] = semRede;
     const resultado = createOrder(envio);
     await vi.advanceTimersByTimeAsync(10_000);
-
     expect(await resultado).toEqual({ result: 'offline' });
+
+    // A renovação abandonada só desiste uns 25 s depois, e não pode levar a sessão junto
+    await vi.advanceTimersByTimeAsync(40_000);
     expect(chamadas(LOGIN)).toHaveLength(0);
     expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-antigo');
+  });
+
+  it('a renovação abandonada termina depois do "Tentar de novo" e não encerra a sessão que ele gravou', async () => {
+    vi.useFakeTimers();
+    servidor[RENOVACAO] = semRede;
+    const caiu = createOrder(envio);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await caiu).toEqual({ result: 'offline' });
+
+    servidor[RENOVACAO] = responde(sessao('renovado'));
+    expect((await createOrder(envio)).result).toBe('created');
+    await vi.advanceTimersByTimeAsync(40_000);
+
+    expect(chamadas(RENOVACAO).length).toBeGreaterThan(2);
+    expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-renovado');
+  });
+
+  it.each([
+    ['aceita', responde(sessao('renovado'))],
+    ['recusada', recusada],
+  ])('com a renovação %s depois de outra aba gravar a dela, vale a sessão da outra aba', async (_, resposta) => {
+    servidor[RENOVACAO] = () => {
+      guardar(sessao('outra-aba'));
+      return resposta();
+    };
+
+    expect(await listOrders()).toEqual({ result: 'ok', orders: [pedido] });
+    expect(tokenDe(chamadas(LISTAR)[1])).toBe('Bearer acesso-outra-aba');
+    expect(JSON.parse(localStorage.getItem(VISITOR_KEY)).refresh_token).toBe('renova-outra-aba');
   });
 
   it('se o servidor recusa também a renovada, desiste em vez de insistir', async () => {
@@ -378,6 +407,7 @@ describe('smash-burger:visitor editado à mão', () => {
     ['um emoji no token', JSON.stringify({ ...sessao('antigo'), access_token: 'acesso🍔' })],
     ['aspas curvas no token', JSON.stringify({ ...sessao('antigo'), access_token: '“acesso”' })],
     ['a renovação vazia', JSON.stringify({ ...sessao('antigo', -60), refresh_token: '' })],
+    ['um token qualquer e nenhum usuário', JSON.stringify({ ...sessao('antigo'), access_token: 'abc', user: undefined })],
     ['um texto que não é JSON', '{abc'],
     ['um número', '5'],
   ];

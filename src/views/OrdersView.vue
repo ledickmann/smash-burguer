@@ -8,7 +8,7 @@
     </header>
 
     <!-- A região existe antes da mensagem, para o leitor de tela anunciar o resultado da busca -->
-    <div role="status" aria-atomic="true">
+    <div ref="noticeRef" role="status" aria-atomic="true">
       <EmptyState
         v-if="failed"
         icon="circle-exclamation"
@@ -88,9 +88,19 @@ const loaded = ref(false);
 const failed = ref(false);
 const refreshing = ref(false);
 const refreshRef = ref(null);
+const noticeRef = ref(null);
 
+let lastStarted = 0;
+let lastAnswered = 0;
 const load = async () => {
-  failed.value = (await ordersStore.fetchOrders()) !== "ok";
+  const started = (lastStarted += 1);
+  const result = await ordersStore.fetchOrders();
+  // Uma busca presa pode falhar depois de outra, mais nova, já ter trazido a lista
+  if (started < lastAnswered) return;
+  lastAnswered = started;
+  // O "Tentar de novo" sai com o aviso, e o foco iria junto: o "Atualizar" fica
+  if (result === "ok" && noticeRef.value?.contains(document.activeElement)) refreshRef.value.focus();
+  failed.value = result !== "ok";
   loaded.value = true;
 };
 
@@ -104,7 +114,6 @@ const refresh = async () => {
   else if (alreadyFailed) announce(FAILURE);
 };
 
-// O botão sai com o aviso quando a lista vem: o foco espera no "Atualizar", que fica
 const retry = () => {
   refreshRef.value.focus();
   refresh();

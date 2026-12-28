@@ -1,6 +1,13 @@
 // Pedidos no servidor. Nenhuma função lança erro: o que deu errado vem em `result`, com os retornos do
 // place_order (docs/evolucao/PLAN.md, seção 3.3) mais `busy` (visitantes demais nesta rede) e `offline`.
-import { CALL_TIMEOUT, discardSupabase, getSupabase, hasVisitor } from '@/services/supabaseClient';
+import {
+  CALL_TIMEOUT,
+  discardSupabase,
+  forgetVisitor,
+  getSupabase,
+  hasVisitor,
+  savedRefreshToken,
+} from '@/services/supabaseClient';
 
 const FOREIGN_KEY_VIOLATION = '23503';
 const UNAUTHORIZED = 401;
@@ -40,10 +47,11 @@ const currentSession = async (supabase) => {
 // A biblioteca confere o vencimento pelo relógio do aparelho: atrasado, ele deixa passar a sessão vencida, e só o
 // servidor a recusa
 const renewSession = async (supabase) => {
+  const refreshToken = savedRefreshToken();
   const { error } = await supabase.auth.refreshSession();
   if (isNetworkFailure(error)) throw error;
   // Visitante apagado pela limpeza: pelo mesmo relógio, a biblioteca guardaria a sessão morta
-  if (error) await supabase.auth.signOut({ scope: 'local' });
+  if (error) forgetVisitor(refreshToken);
 };
 
 const withValidSession = async (supabase, call) => {
@@ -73,7 +81,7 @@ const ensureVisitor = (supabase) => {
 // Outro envio pode já ter trocado de visitante: encerrar a sessão nova duplicaria o pedido
 const dropVisitor = async (supabase, id) => {
   const session = await currentSession(supabase);
-  if (session?.user.id === id) await supabase.auth.signOut({ scope: 'local' });
+  if (session?.user.id === id) forgetVisitor(session.refresh_token);
 };
 
 const toOrder = (row) => ({

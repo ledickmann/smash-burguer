@@ -25,6 +25,7 @@ const PARCIAIS = {
   perfil: 'pages/auth/_profile.scss',
   painel: 'layouts/_admin-layout.scss',
   movimento: 'base/_motion.scss',
+  tokens: 'base/_tokens.scss',
 };
 const COMPONENTES = ['aviso', 'dialogo', 'vazio', 'seletor', 'botao'];
 const DESDE_MD = '@media (min-width: 768px)';
@@ -191,7 +192,7 @@ describe('aviso (AppToast, §4.5 e §5.1)', () => {
     expect(valor(code, '.toast--error[data-v-teste]:has(.toast__action)', 'flex-wrap', ABAIXO_SM)).toBe('wrap');
     expect(valor(code, `${aviso} .toast__message[data-v-teste]`, 'flex-basis', ABAIXO_SM)).toBe('calc(100% - 1.25rem - var(--space-2))');
     expect(valor(code, `${aviso} .toast__action[data-v-teste]`, 'margin-inline-start', ABAIXO_SM)).toBe('auto');
-    expect(valor(code, 'html:has(.toast--error .toast__action)', '--m3-toast-reserva')).toBe('9rem');
+    expect(valor(css.tokens, ':root:has(.toast--error .toast__action)', '--m3-toast-reserva')).toBe('9rem');
     // O "Desfazer" cabe na linha do texto
     expect(valor(code, '.toast[data-v-teste]', 'flex-wrap')).toBeUndefined();
   });

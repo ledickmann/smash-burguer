@@ -50,7 +50,8 @@ export const isVisitorSession = (session) =>
   isPlainObject(session) &&
   HEADER_SAFE.test(session.access_token) &&
   isText(session.refresh_token) &&
-  session.refresh_token !== '';
+  session.refresh_token !== '' &&
+  isText(session.user?.id);
 
 // Imagem de produto: o caminho-base das fotos do cardápio ou a imagem enviada pelo painel
 const IMAGE_PATH = /^\/images\/(foods|drinks|desserts)\/[a-z0-9-]+$/;

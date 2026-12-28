@@ -19,6 +19,8 @@ export const useOrdersStore = defineStore('orders', {
     orders: [],
     lastOrderId: null,
     pending: null,
+    // Dois envios do mesmo pedido, de telas já fechadas, dariam dois avisos
+    noticedIds: [],
   }),
 
   getters: {
@@ -55,6 +57,13 @@ export const useOrdersStore = defineStore('orders', {
         }
       }
       return response;
+    },
+
+    // `false` se a pessoa já foi avisada deste pedido
+    markNoticed(id) {
+      if (this.noticedIds.includes(id)) return false;
+      this.noticedIds.push(id);
+      return true;
     },
 
     async fetchOrders() {

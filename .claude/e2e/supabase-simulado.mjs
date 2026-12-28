@@ -37,11 +37,12 @@ export const pedido = (id, escolhas, mudancas = {}) => {
 
 /**
  * `alvo` é o contexto ou a página. O objeto devolvido pode mudar no meio do roteiro: `pedidos` (do mais novo ao
- * mais antigo), `atraso` em ms, `resposta` (o próximo retorno do place_order), `fora` (sem rede), `vencida` (o servidor
- * só aceita a sessão renovada) e `apagado` (a limpeza levou o visitante que o navegador ainda guarda).
+ * mais antigo), `atraso` em ms, `resposta` (o próximo retorno do place_order), `fora` (sem rede), `semRenovacao` (só
+ * a renovação da sessão falha), `vencida` (o servidor só aceita a sessão renovada) e `apagado` (a limpeza levou o
+ * visitante que o navegador ainda guarda).
  */
 export async function simularSupabase(alvo, { pedidos = [], atraso = 0 } = {}) {
-  const servidor = { pedidos, atraso, resposta: null, fora: false, vencida: false, apagado: false, chamadas: [] };
+  const servidor = { pedidos, atraso, resposta: null, fora: false, semRenovacao: false, vencida: false, apagado: false, chamadas: [] };
   const envios = new Map();
   const pedir = (corpo) => {
     if (servidor.resposta) {
@@ -73,7 +74,7 @@ export async function simularSupabase(alvo, { pedidos = [], atraso = 0 } = {}) {
     const requisicao = rota.request();
     const { pathname } = new URL(requisicao.url());
     servidor.chamadas.push(pathname);
-    if (servidor.fora) return rota.abort();
+    if (servidor.fora || (servidor.semRenovacao && pathname === '/auth/v1/token')) return rota.abort();
     // Sem o unref, um atraso longo seguraria o processo depois do fim do roteiro
     if (servidor.atraso) await new Promise((resolve) => setTimeout(resolve, servidor.atraso).unref());
     const headers = { 'access-control-allow-origin': '*' };

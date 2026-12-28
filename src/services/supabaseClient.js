@@ -63,6 +63,14 @@ const parse = (text) => {
   }
 };
 
+export const savedRefreshToken = () => parse(localStorage.getItem(VISITOR_KEY))?.refresh_token;
+
+// Outra aba, ou outra tentativa, pode já ter gravado uma sessão boa. O signOut da biblioteca espera o servidor entre
+// conferir e apagar, e levaria a boa junto
+export const forgetVisitor = (refreshToken) => {
+  if (savedRefreshToken() === refreshToken) localStorage.removeItem(VISITOR_KEY);
+};
+
 export const hasVisitor = () => {
   const saved = localStorage.getItem(VISITOR_KEY);
   if (!saved) return false;

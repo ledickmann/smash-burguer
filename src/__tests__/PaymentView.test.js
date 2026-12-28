@@ -154,10 +154,10 @@ describe('PaymentView', () => {
   });
 
   // Confirma, sai para a Home com o envio no ar e devolve quem responde por ele
-  const sairDuranteOEnvio = async () => {
+  const sairDuranteOEnvio = async (itens = [burger()], opcoes) => {
     let responder;
     createOrder.mockReturnValueOnce(new Promise((resolve) => (responder = resolve)));
-    const { wrapper, router } = await mountPayment([burger()]);
+    const { wrapper, router } = await mountPayment(itens, opcoes);
     await ctaOf(wrapper).trigger('click');
     await router.push('/');
     wrapper.unmount();
@@ -213,6 +213,31 @@ describe('PaymentView', () => {
     await responder();
 
     expect(avisos()).toEqual([]);
+  });
+
+  it('quem saiu, voltou, confirmou de novo e saiu recebe um aviso só, porque o pedido é um só', async () => {
+    const { router, responder } = await sairDuranteOEnvio();
+    const { responder: responderDeNovo } = await sairDuranteOEnvio([], { router });
+    const resposta = await aceitar(enviado());
+
+    await responder(resposta);
+    await responderDeNovo(resposta);
+
+    expect(avisos()).toEqual([['Seu pedido foi recebido.', 'success']]);
+  });
+
+  it('quem saiu e já está na confirmação de outro pedido recebe o aviso do primeiro', async () => {
+    const { router, responder } = await sairDuranteOEnvio();
+    const primeiro = await aceitar(enviado());
+    const { wrapper } = await mountPayment([burger()], { router });
+    createOrder.mockResolvedValueOnce({ ...primeiro, order: { ...primeiro.order, id: 1051 } });
+    await confirm(wrapper);
+    expect(router.currentRoute.value.path).toBe('/confirmation');
+
+    await responder(primeiro);
+
+    expect(avisos()).toEqual([['Seu pedido foi recebido.', 'success']]);
+    expect(useOrdersStore().lastOrderId).toBe(1051);
   });
 
   it('se o envio de quem saiu falha, nada aparece, e o carrinho e o envio pendente ficam', async () => {

@@ -202,7 +202,7 @@ const submit = async () => {
     customerName: customerName.value,
   });
   if (left) {
-    if (response.result === "created" && !isOnScreen(response.order)) {
+    if (response.result === "created" && !isOnScreen(response.order) && ordersStore.markNoticed(response.order.id)) {
       notify("Seu pedido foi recebido.", { variant: "success" });
     }
     return;

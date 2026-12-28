@@ -191,6 +191,18 @@ describe('CartView (Carrinho do Material 3)', () => {
     expect(wrapper.find('.cart-page__lista').exists()).toBe(false);
   });
 
+  it.each([
+    ['no carrinho', () => removers()[0].element, () => wrapper.find('h1').element],
+    ['fora dele', () => document.body, () => document.body],
+  ])('quando o pedido enviado esvazia o carrinho, com o foco %s, o foco não se perde', async (_, antes, depois) => {
+    const { carrinho } = await montarCarrinho();
+    antes().focus();
+    carrinho.clearCart();
+    await flushPromises();
+
+    expect(focado()).toBe(depois());
+  });
+
   it('um botão só no resumo: "Finalizar pedido", direto para o pagamento', async () => {
     await montarCarrinho();
     const cta = wrapper.find('.order-summary.cart-page__resumo .order-summary__cta');

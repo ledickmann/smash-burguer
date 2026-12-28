@@ -16,7 +16,7 @@
       </template>
     </EmptyState>
 
-    <div v-else class="cart-page__layout">
+    <div v-else ref="layoutRef" class="cart-page__layout">
       <section class="cart-page__lista" aria-labelledby="itens-titulo">
         <h2 id="itens-titulo" class="visually-hidden">Itens do carrinho</h2>
         <ul ref="listRef" class="cart-page__itens" role="list">
@@ -41,7 +41,7 @@
 </template>
 
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useCartStore } from "@/stores/cart";
 import { useToastStore } from "@/stores/toast";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -54,6 +54,7 @@ const toastStore = useToastStore();
 
 const titleRef = ref(null);
 const listRef = ref(null);
+const layoutRef = ref(null);
 
 const removeButtons = () => listRef.value?.querySelectorAll("[data-remove]") ?? [];
 
@@ -103,6 +104,16 @@ const removeItem = async (index) => {
   const next = buttons[Math.min(index, buttons.length - 1)];
   focar(next ?? titleRef.value);
 };
+
+// A resposta de um pedido enviado antes de vir para cá esvazia o carrinho, e o botão focado some com ele
+watch(
+  () => cartStore.items.length,
+  async (length) => {
+    if (length || !layoutRef.value?.contains(document.activeElement)) return;
+    await nextTick();
+    focar(titleRef.value);
+  },
+);
 </script>
 
 <style scoped lang="scss">

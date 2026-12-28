@@ -114,10 +114,6 @@
   }
 }
 
-:global(html:has(.toast--error .toast__action)) {
-  --m3-toast-reserva: 9rem;
-}
-
 // Anel por dentro, em inverse-on-surface: o secondary mede 2,02 sobre o aviso, e o anel por fora
 // encostaria na página clara
 .toast .btn:is(.toast__action, .toast__close):focus-visible {

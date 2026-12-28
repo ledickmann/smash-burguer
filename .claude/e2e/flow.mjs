@@ -471,6 +471,23 @@ for (const w of widths) {
       const aberta = await confirmacaoDe(p);
       return [aberta === '#/confirmation #1001' && !s.chamadas.some((chamada) => chamada.endsWith('/signup')), 'com o relógio do aparelho 3 h atrasado, a sessão vencida é renovada e o pedido sai com o mesmo visitante', aberta, c];
     },
+    async () => {
+      // A biblioteca ainda repete a renovação da primeira tentativa quando a segunda já gravou a sessão nova
+      const { c, s, p, botao } = await noPagamento({ guardado: visitante(), horasDeAtraso: 3 });
+      s.vencida = true;
+      s.semRenovacao = true;
+      await botao.click();
+      await aviso(p, 'Seu carrinho está guardado', 15000);
+      s.semRenovacao = false;
+      await tentarDeNovo(p).click();
+      const aberta = await confirmacaoDe(p);
+      const renovacoes = () => s.chamadas.filter((chamada) => chamada.endsWith('/token')).length;
+      const antes = renovacoes();
+      for (let i = 0; i < 80 && renovacoes() === antes; i += 1) await p.waitForTimeout(100);
+      await p.waitForTimeout(500);
+      const guardada = await p.evaluate(() => JSON.parse(localStorage.getItem('smash-burger:visitor'))?.refresh_token);
+      return [aberta === '#/confirmation #1001' && renovacoes() > antes && guardada === 'renova-renovado', 'com o relógio atrasado, a renovação que ficou da tentativa anterior não apaga a sessão nova', `${aberta}, ${renovacoes() - antes} renovação atrasada, sessão ${guardada}`, c];
+    },
   ];
   const resultados = await Promise.all(cenas.map((cena) => cena().catch((erro) => [false, 'a cena parou', erro.message.split('\n')[0]])));
   for (const [ok, rotulo, extra, c] of resultados) {

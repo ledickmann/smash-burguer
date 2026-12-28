@@ -164,6 +164,18 @@ describe('OrdersView (Meus pedidos)', () => {
     expect(document.activeElement).toBe(atualizar().element);
   });
 
+  it('com o foco em "Tentar de novo", a lista que chega ao voltar para a aba não o deixa cair', async () => {
+    listOrders.mockResolvedValue({ result: 'offline' });
+    await montar();
+    regiao().find('button').element.focus();
+    listOrders.mockResolvedValue({ result: 'ok', orders: [pedido(1050)] });
+
+    await voltarParaAba('visible');
+
+    expect(itens()).toHaveLength(1);
+    expect(document.activeElement).toBe(atualizar().element);
+  });
+
   it('se a nova tentativa também falha, isso é anunciado, porque a tela não muda', async () => {
     listOrders.mockResolvedValue({ result: 'offline' });
     await montar();
@@ -183,6 +195,21 @@ describe('OrdersView (Meus pedidos)', () => {
     await flushPromises();
 
     expect(regiao().find('.empty-state__title').text()).toBe('Não conseguimos carregar seus pedidos agora');
+    expect(itens()).toHaveLength(1);
+  });
+
+  it('a busca antiga que falha depois de a nova trazer a lista não põe o aviso por cima dela', async () => {
+    let falhar;
+    listOrders.mockReturnValueOnce(new Promise((resolve) => (falhar = resolve)));
+    await montar();
+    listOrders.mockResolvedValue({ result: 'ok', orders: [pedido(1050)] });
+    await voltarParaAba('visible');
+    expect(itens()).toHaveLength(1);
+
+    falhar({ result: 'offline' });
+    await flushPromises();
+
+    expect(regiao().text()).toBe('');
     expect(itens()).toHaveLength(1);
   });
 
