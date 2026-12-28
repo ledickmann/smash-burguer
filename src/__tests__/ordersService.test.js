@@ -365,6 +365,31 @@ describe('com o relógio do aparelho atrasado, a sessão vencida parece boa', ()
   });
 });
 
+// Toda sessão parece vencida, mesmo a que outra aba, ou a tentativa anterior, acabou de renovar
+describe('com o relógio do aparelho adiantado', () => {
+  beforeEach(() => {
+    guardar(sessao('antigo', -60));
+    let renovacoes = 0;
+    servidor[RENOVACAO] = () => {
+      renovacoes += 1;
+      if (renovacoes === 1) guardar(sessao('outra-aba', -60));
+      return responde(sessao(`renovado${renovacoes}`, -60))();
+    };
+  });
+
+  it('a lista vem com a sessão que outra aba renovou no meio', async () => {
+    expect(await listOrders()).toEqual({ result: 'ok', orders: [pedido] });
+    expect(corpoDe(chamadas(RENOVACAO)[1]).refresh_token).toBe('renova-outra-aba');
+    expect(tokenDe(chamadas(LISTAR)[0])).toMatch(/^Bearer acesso-renovado/);
+  });
+
+  it('o pedido sai com o mesmo visitante, e não com outro', async () => {
+    expect((await createOrder(envio)).result).toBe('created');
+    expect(chamadas(LOGIN)).toHaveLength(0);
+    expect(tokenDe(chamadas(PEDIR)[0])).toMatch(/^Bearer acesso-renovado/);
+  });
+});
+
 describe('quando o servidor volta', () => {
   beforeEach(() => vi.useFakeTimers());
 

@@ -14,6 +14,9 @@ const signatureOf = ({ items, paymentMethod, customerName }) =>
   shortHash(JSON.stringify([items.map(toChoice), paymentMethod, customerName]));
 const choicesOf = (items) => JSON.stringify(items.map(toChoice));
 
+let lastSearch = 0;
+let lastListed = 0;
+
 export const useOrdersStore = defineStore('orders', {
   state: () => ({
     orders: [],
@@ -67,11 +70,17 @@ export const useOrdersStore = defineStore('orders', {
     },
 
     async fetchOrders() {
+      const search = (lastSearch += 1);
       const { lastOrderId } = this;
       const response = await listOrders();
       // Um pedido criado durante a busca não está na resposta
       if (this.lastOrderId !== lastOrderId) return this.fetchOrders();
-      if (response.result === 'ok') this.orders = response.orders;
+      // Uma busca presa pode responder depois de outra, mais nova, já ter trazido a lista
+      if (search < lastListed) return 'ok';
+      if (response.result === 'ok') {
+        this.orders = response.orders;
+        lastListed = search;
+      }
       return response.result;
     },
   },

@@ -39,9 +39,14 @@ const isNetworkFailure = (error) => error?.name === 'AuthRetryableFetchError';
 // `null` sem visitante ou com a renovação recusada, porque a limpeza o apagou. Falha de rede não é
 // recusa: criar outro visitante aqui faria a pessoa perder os pedidos
 const currentSession = async (supabase) => {
+  const refreshToken = savedRefreshToken();
   const { data, error } = await supabase.auth.getSession();
   if (isNetworkFailure(error)) throw error;
-  return data.session;
+  if (data.session) return data.session;
+  // Com o relógio do aparelho adiantado, a biblioteca também devolve `null` quando outra aba, ou outra tentativa,
+  // renova a sessão primeiro: a guardada é boa, mas parece vencida
+  const renewed = savedRefreshToken();
+  return renewed && renewed !== refreshToken ? currentSession(supabase) : null;
 };
 
 // A biblioteca confere o vencimento pelo relógio do aparelho: atrasado, ele deixa passar a sessão vencida, e só o

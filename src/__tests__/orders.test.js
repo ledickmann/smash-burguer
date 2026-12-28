@@ -283,6 +283,41 @@ describe('fetchOrders', () => {
     expect(store.orders).toHaveLength(1);
   });
 
+  describe('duas buscas ao mesmo tempo', () => {
+    let respostas;
+    let store;
+    beforeEach(() => {
+      respostas = [];
+      store = abrir();
+      listOrders.mockImplementation(() => new Promise((resolve) => respostas.push(resolve)));
+    });
+    const lista = (...ids) => ({ result: 'ok', orders: ids.map((id) => pedido(id)) });
+    const buscarDuas = () => [store.fetchOrders(), store.fetchOrders()];
+
+    it.each([
+      ['a lista', lista(1050)],
+      ['a falha', { result: 'offline' }],
+    ])('%s da antiga, que chega depois, não vale mais', async (_, resposta) => {
+      const [antiga, nova] = buscarDuas();
+      respostas[1](lista(1051, 1050));
+      expect(await nova).toBe('ok');
+      respostas[0](resposta);
+
+      expect(await antiga).toBe('ok');
+      expect(store.orders.map(({ id }) => id)).toEqual([1051, 1050]);
+    });
+
+    it('se a nova falhou, a lista da antiga vale', async () => {
+      const [antiga, nova] = buscarDuas();
+      respostas[1]({ result: 'offline' });
+      expect(await nova).toBe('offline');
+      respostas[0](lista(1050));
+
+      expect(await antiga).toBe('ok');
+      expect(store.orders.map(({ id }) => id)).toEqual([1050]);
+    });
+  });
+
   it('um pedido criado durante a busca não some com a resposta antiga', async () => {
     const store = abrir();
     let responder;

@@ -213,6 +213,31 @@ describe('OrdersView (Meus pedidos)', () => {
     expect(itens()).toHaveLength(1);
   });
 
+  it('a lista de uma busca demorada tira o aviso de outra, mais nova, que falhou', async () => {
+    let responder;
+    listOrders.mockReturnValueOnce(new Promise((resolve) => (responder = resolve)));
+    await montar();
+    listOrders.mockResolvedValue({ result: 'offline' });
+    await voltarParaAba('visible');
+    expect(regiao().text()).toContain('Não conseguimos carregar');
+
+    responder({ result: 'ok', orders: [pedido(1050)] });
+    await flushPromises();
+
+    expect(regiao().text()).toBe('');
+    expect(itens()).toHaveLength(1);
+  });
+
+  it('sem pedidos, voltar para a aba não tira o foco de "Ver cardápio"', async () => {
+    await montar();
+    const cardapio = regiao().find('a').element;
+    cardapio.focus();
+
+    await voltarParaAba('visible');
+
+    expect(document.activeElement).toBe(cardapio);
+  });
+
   it('"Atualizar" busca de novo e traz o andamento novo', async () => {
     listOrders.mockResolvedValue({ result: 'ok', orders: [pedido(1050)] });
     await montar();

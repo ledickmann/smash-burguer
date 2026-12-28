@@ -90,17 +90,11 @@ const refreshing = ref(false);
 const refreshRef = ref(null);
 const noticeRef = ref(null);
 
-let lastStarted = 0;
-let lastAnswered = 0;
 const load = async () => {
-  const started = (lastStarted += 1);
-  const result = await ordersStore.fetchOrders();
-  // Uma busca presa pode falhar depois de outra, mais nova, já ter trazido a lista
-  if (started < lastAnswered) return;
-  lastAnswered = started;
+  const ok = (await ordersStore.fetchOrders()) === "ok";
   // O "Tentar de novo" sai com o aviso, e o foco iria junto: o "Atualizar" fica
-  if (result === "ok" && noticeRef.value?.contains(document.activeElement)) refreshRef.value.focus();
-  failed.value = result !== "ok";
+  if (failed.value && ok && noticeRef.value?.contains(document.activeElement)) refreshRef.value.focus();
+  failed.value = !ok;
   loaded.value = true;
 };
 
