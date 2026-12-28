@@ -39,30 +39,33 @@ const isNetworkFailure = (error) => error?.name === 'AuthRetryableFetchError';
 // `null` sem visitante ou com a renovação recusada, porque a limpeza o apagou. Falha de rede não é
 // recusa: criar outro visitante aqui faria a pessoa perder os pedidos
 const currentSession = async (supabase) => {
-  const refreshToken = savedRefreshToken();
   const { data, error } = await supabase.auth.getSession();
   if (isNetworkFailure(error)) throw error;
-  if (data.session) return data.session;
-  // Com o relógio do aparelho adiantado, a biblioteca também devolve `null` quando outra aba, ou outra tentativa,
-  // renova a sessão primeiro: a guardada é boa, mas parece vencida
-  const renewed = savedRefreshToken();
-  return renewed && renewed !== refreshToken ? currentSession(supabase) : null;
+  return data.session;
 };
 
-// A biblioteca confere o vencimento pelo relógio do aparelho: atrasado, ele deixa passar a sessão vencida, e só o
-// servidor a recusa
-const renewSession = async (supabase) => {
-  const refreshToken = savedRefreshToken();
-  const { error } = await supabase.auth.refreshSession();
-  if (isNetworkFailure(error)) throw error;
-  // Visitante apagado pela limpeza: pelo mesmo relógio, a biblioteca guardaria a sessão morta
-  if (error) forgetVisitor(refreshToken);
+// A biblioteca junta as renovações em curso. Sem juntar aqui também, a recusa da primeira encerraria a sessão que outra
+// aba gravou no meio
+let pendingRenewal = null;
+
+// O relógio do aparelho pode mudar com a sessão aberta: atrasado, ele deixa passar a vencida, e só o servidor a recusa
+const renewSession = (supabase) => {
+  pendingRenewal ??= (async () => {
+    const refreshToken = savedRefreshToken();
+    const { error } = await withTimeout(supabase.auth.refreshSession());
+    if (isNetworkFailure(error)) throw error;
+    // Visitante apagado pela limpeza: pelo mesmo relógio, a biblioteca guardaria a sessão morta
+    if (error) forgetVisitor(refreshToken);
+  })().finally(() => {
+    pendingRenewal = null;
+  });
+  return pendingRenewal;
 };
 
 const withValidSession = async (supabase, call) => {
   const response = await call();
   if (response?.status !== UNAUTHORIZED) return response;
-  await withTimeout(renewSession(supabase));
+  await renewSession(supabase);
   return call();
 };
 

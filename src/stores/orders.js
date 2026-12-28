@@ -16,6 +16,7 @@ const choicesOf = (items) => JSON.stringify(items.map(toChoice));
 
 let lastSearch = 0;
 let lastListed = 0;
+let lastResult = null;
 
 export const useOrdersStore = defineStore('orders', {
   state: () => ({
@@ -76,12 +77,13 @@ export const useOrdersStore = defineStore('orders', {
       // Um pedido criado durante a busca não está na resposta
       if (this.lastOrderId !== lastOrderId) return this.fetchOrders();
       // Uma busca presa pode responder depois de outra, mais nova, já ter trazido a lista
-      if (search < lastListed) return 'ok';
+      if (search < lastListed) return lastResult;
       if (response.result === 'ok') {
         this.orders = response.orders;
         lastListed = search;
       }
-      return response.result;
+      lastResult = response.result;
+      return lastResult;
     },
   },
 

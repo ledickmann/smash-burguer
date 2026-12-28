@@ -316,6 +316,19 @@ describe('fetchOrders', () => {
       expect(await antiga).toBe('ok');
       expect(store.orders.map(({ id }) => id)).toEqual([1050]);
     });
+
+    it('a antiga, ignorada, não esconde a falha de uma terceira', async () => {
+      const [antiga, nova] = buscarDuas();
+      respostas[1](lista(1050));
+      await nova;
+      const terceira = store.fetchOrders();
+      respostas[2]({ result: 'offline' });
+      expect(await terceira).toBe('offline');
+      respostas[0](lista());
+
+      expect(await antiga).toBe('offline');
+      expect(store.orders.map(({ id }) => id)).toEqual([1050]);
+    });
   });
 
   it('um pedido criado durante a busca não some com a resposta antiga', async () => {

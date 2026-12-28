@@ -469,7 +469,17 @@ for (const w of widths) {
       s.vencida = true;
       await botao.click();
       const aberta = await confirmacaoDe(p);
-      return [aberta === '#/confirmation #1001' && !s.chamadas.some((chamada) => chamada.endsWith('/signup')), 'com o relógio do aparelho 3 h atrasado, a sessão vencida é renovada e o pedido sai com o mesmo visitante', aberta, c];
+      return [aberta === '#/confirmation #1001' && !s.chamadas.some((chamada) => chamada.endsWith('/signup')), 'com o relógio atrasado 3 h depois de a sessão começar, a vencida é renovada e o pedido sai com o mesmo visitante', aberta, c];
+    },
+    async () => {
+      const { c, s, p, botao } = await noPagamento({ guardado: {}, horasDeAtraso: -2 });
+      await botao.click();
+      const aberta = await confirmacaoDe(p);
+      await p.goto(BASE + '#/orders');
+      await p.reload();
+      await p.locator('.order-card').first().waitFor({ timeout: 5000 }).catch(() => {});
+      const logins = s.chamadas.filter((chamada) => chamada.startsWith('/auth/')).join(', ');
+      return [aberta === '#/confirmation #1001' && await p.locator('.order-card').count() === 1 && logins === '/auth/v1/signup', 'com o relógio do aparelho 2 h adiantado, a sessão nova não parece vencida, e "Meus pedidos" a usa', `${aberta}, ${logins}`, c];
     },
     async () => {
       // A biblioteca ainda repete a renovação da primeira tentativa quando a segunda já gravou a sessão nova

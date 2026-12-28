@@ -4,8 +4,14 @@ import { isVisitorSession } from '@/utils/storedState';
 export const VISITOR_KEY = 'smash-burger:visitor';
 export const CALL_TIMEOUT = 10_000;
 
+const SIGNUP_PATH = '/auth/v1/signup';
 const REFRESH_PATH = '/auth/v1/token';
 const REFRESH_REFUSED = 400;
+
+// O vencimento vem com a hora do servidor, e a biblioteca o compara com a do aparelho: com o relógio errado, uma sessão
+// boa pareceria vencida e seria apagada. Sem ele, a biblioteca o calcula pela hora do aparelho
+const withoutServerTime = async (response) =>
+  new Response(JSON.stringify({ ...(await response.json()), expires_at: undefined }));
 
 // Sem o cancelamento, um login anônimo esquecido poderia responder depois e trocar o visitante que já pediu
 const fetchFromSupabase = async (url, init) => {
@@ -18,7 +24,8 @@ const fetchFromSupabase = async (url, init) => {
     if (!response.ok && url.includes(REFRESH_PATH) && response.status !== REFRESH_REFUSED) {
       throw new Error(`renovação da sessão sem resposta: ${response.status}`);
     }
-    return response;
+    const isNewSession = response.ok && (url.includes(SIGNUP_PATH) || url.includes(REFRESH_PATH));
+    return isNewSession ? await withoutServerTime(response) : response;
   } finally {
     clearTimeout(timer);
   }
