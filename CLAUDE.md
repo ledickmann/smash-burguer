@@ -20,7 +20,7 @@ O projeto usa Yarn 3.8.7, fixado com o hash sha512 em `packageManager` no `packa
 export COREPACK_NPM_REGISTRY=https://registry.npmjs.org
 corepack yarn@3.8.7 install --immutable
 corepack yarn@3.8.7 build
-npx vitest run                             # 1018 testes
+npx vitest run                             # 1097 testes
 npx eslint .                               # deve dar 0 erros
 corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/smash-burguer/ (em background)
 ```
@@ -42,6 +42,7 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
   - Só o job `deploy` tem permissão de escrita (`pages: write` e `id-token: write`). O `build`, que roda código das dependências, só lê e não guarda o token no `.git/config`.
 - **Merges e PRs:** só com pedido explícito do usuário.
 - **Actions:** fixadas pelo SHA completo do commit, com a versão em comentário: `checkout` v7.0.1, `setup-node` v7.1.0, `configure-pages` v6.0.0, `upload-pages-artifact` v5.0.0 e `deploy-pages` v5.0.1, todas em Node 24.
+  - O `vigia-servidor.yml` usa as mesmas do `deploy.yml`, com o mesmo SHA (`repo-config.test.js`).
   - O Dependabot (`.github/dependabot.yml`) abre uma PR por mês para a `develop`, trocando o SHA e o comentário juntos. Os commits dele saem em inglês (`ci(deps): bump …`): é a exceção à regra de commits em português.
   - O repositório só aceita actions de autoria do GitHub (`actions/*`). Uma action de terceiros precisa ser liberada nas configurações antes.
   - Para trocar à mão, pegue o SHA do commit com `gh api repos/actions/<nome>/commits/<versão> --jq .sha`, que resolve também tag anotada, e mude SHA e comentário juntos. Não volte a usar só a tag.
@@ -81,10 +82,13 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
 - **Projeto:** `smash-burger`, id `angujojpwssxkjwxrehb` (o mesmo do `src/config/supabase.js`). A organização tem outro projeto ativo: antes de cada comando no banco, siga a trava da seção 3.6 do `PLAN.md`.
 - **Chaves:** o repositório é público. No código entram só o endereço e a `sb_publishable_`; o `repo-config.test.js` reprova chave secreta e token.
 - **Migrações:** em `supabase/migrations/`, aplicadas pelo conector com o mesmo conteúdo do arquivo, depois de os testes passarem no Postgres local (TESTING.md, "Testes do banco"). Não edite uma migração já aplicada: crie outra.
+- **Limpeza de 7 dias:** a tarefa `limpa-demonstracao` do `pg_cron` roda `private.limpar_demonstracao()` no minuto 17 de cada hora e apaga dados sozinha. Para mudar uma regra dela: teste no local com os dois lados do prazo, ensaie no real dentro de `begin … rollback` contando o que sairia, e só então crie a migração. O `for update skip locked` antes de cada `delete` fica: sem ele, quem pede no instante da limpeza perde o pedido novo, e um visitante que segure uma trava impede a limpeza de todos.
+- **Vigia:** `scripts/vigia-servidor.mjs`, no workflow `vigia-servidor.yml` (diário, só na `main`). Até a fase 4, acusa nome ou preço diferente do `products.json`.
 - **Testes do banco:** `supabase/tests/*.sql`, sempre dentro de `begin … rollback`. O `restart` da numeração no começo de cada um fica: sem ele, cada rodada gastaria números de pedidos de verdade.
 - **Metadados do visitante:** um gatilho em `auth.users` esvazia o `raw_user_meta_data` dos anônimos, para ninguém encher o banco sem fazer pedido. Não guarde nada ali.
-- **Visitantes:** cada rede cria cerca de 30 por hora, e cada visitante faz até 10 pedidos em 24 horas. O `prova-visitantes.mjs` reaproveita os dele; o `cena.mjs` cria dois por execução. Os outros roteiros de `.claude/e2e/` usam o `supabase-simulado.mjs`.
+- **Visitantes:** cada rede cria cerca de 30 por hora, e cada visitante faz até 10 pedidos em 24 horas. O `prova-visitantes.mjs` reaproveita os dele; o `cena.mjs` cria dois visitantes e quatro pedidos por execução. Os outros roteiros de `.claude/e2e/` usam o `supabase-simulado.mjs`.
 - **Biblioteca sob demanda:** o `@supabase/supabase-js` só entra por `import()`, em `src/services/supabaseClient.js`. A Home, o Cardápio e o Carrinho não o baixam (`build-config.test.js` e `perf.mjs`).
+- **Sessão do visitante:** a biblioteca compara o vencimento com o relógio do aparelho e, depois de uma falha, repete a resposta guardada por 60 s. Por isso o `supabaseClient.js` tira das respostas a hora do servidor (`expires_at`), para ela calcular o vencimento pelo aparelho; sem isso, um relógio errado faz a pessoa perder os pedidos. E o `ordersService.js` renova a sessão num 401, descarta o cliente quando a chamada falha (`discardSupabase`), e a renovação em segundo plano fica desligada. Para encerrar um visitante, use o `forgetVisitor` com o token recusado, e não o `signOut`: uma renovação abandonada, ou outra aba, pode ter acabado de gravar uma sessão boa. Com uma sessão guardada que o servidor não recusou, a loja nunca cria outro visitante: responde `offline`.
 - **Pedidos na loja:** as telas falam só com a store `orders` (`src/stores/orders.js`), que guarda o envio pendente antes da resposta para o mesmo pedido não ser criado duas vezes. A lista vem do servidor e não é persistida.
 
 ## Convenções do código (SPEC)
@@ -104,7 +108,7 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
   - É cópia exata de um bloco com sha256 `b5c90d483ffc2f16197a34dc0be1c4cad99dcf8fa336345a0b83bd7f4664cb37`: não edite nem formate o arquivo. Se o CSS do projeto vazar para a faixa, corrija a regra do projeto.
   - Fica fora das convenções acima (`<style>` global, cores em hex, `!important`, animação própria e link de 40 px de altura). A §1.1 e a §13.2 do SPEC e o `axe-scan.mjs` já a excluem.
 - **Textos:** em português. A marca se escreve sempre "Smash Burger".
-- **Chaves de localStorage:** `smash-burger:cart:v1`, `smash-burger:visitor` (identificação anônima no Supabase, escrita pela biblioteca), `smash-burger:orders` (último pedido e envio pendente), `smash-burger:session` e `smash-burger:account` (telas de conta, sem rota), `smash-burger:admin-session` (sessão do painel), `smash-burger:catalog` (cardápio editado no painel) e `smash-burger:admin-orders` (pedidos do painel). O cadastro do admin criado à mão continua em `admin`. Todo estado persistido é conferido ao carregar (`afterHydrate`, com as funções de `src/utils/storedState.js`): o que vem do localStorage é editável no navegador.
+- **Chaves de localStorage:** `smash-burger:cart:v1`, `smash-burger:visitor` (identificação anônima no Supabase, escrita pela biblioteca e conferida pelo `hasVisitor`), `smash-burger:orders` (último pedido e envio pendente), `smash-burger:session` e `smash-burger:account` (telas de conta, sem rota), `smash-burger:admin-session` (sessão do painel), `smash-burger:catalog` (cardápio editado no painel) e `smash-burger:admin-orders` (pedidos do painel). O cadastro do admin criado à mão continua em `admin`. Todo estado persistido é conferido ao carregar (`afterHydrate`, com as funções de `src/utils/storedState.js`): o que vem do localStorage é editável no navegador.
 - **Senhas:** só por `hashPassword`/`verifyPassword` (`src/utils/password.js`, PBKDF2-SHA256 do WebCrypto). Não grave senha em texto, nem na sessão.
 - **Dependências novas:** pergunte ao usuário antes de adicionar.
 

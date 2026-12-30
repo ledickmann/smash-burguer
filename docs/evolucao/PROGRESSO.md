@@ -5,7 +5,7 @@ A memória de uma sessão para a outra. O plano é o [PLAN.md](./PLAN.md); o for
 | Fase | Situação | Branch |
 |---|---|---|
 | 1. Etapas 11 e 12 do visual | **pronta** e publicada em 27/12/2026 (PRs #68 e #69), junto com as correções de dependências (#70 e #71) | `claude/fase-1-limpeza-visual` |
-| 2a. Pedir sem conta | **etapas a e b prontas**. A etapa c não começou | `claude/fase-2a-pedido-sem-conta` |
+| 2a. Pedir sem conta | **etapas a e b prontas**. Na etapa c, falta só conferir a primeira limpeza depois da quinta migração | `claude/fase-2a-pedido-sem-conta` |
 | 2b em diante | não começou | — |
 
 ## Fase 1: etapas 11 e 12 do visual (27/12/2026)
@@ -119,10 +119,10 @@ Dois agentes que não escreveram o código.
 #### Pendente
 
 - **Só o Lucas confere, opcional:** o Realtime aceita mensagens de quem tem a chave pública. Não expõe dados, e o site não o usa; dá para desligar o acesso público nas configurações do Realtime.
-- **Dados de teste no servidor:** os pedidos e visitantes desta etapa ficam no banco até a etapa c, porque a limpeza de 7 dias ainda não existe.
-- **Não provado no servidor real:** o visitante apagado com a sessão ainda no navegador. Está coberto no banco (erro `23503`) e no serviço, com o servidor simulado. Dá para provar na etapa c, com a limpeza.
+- **Dados de teste no servidor:** os pedidos e visitantes desta etapa saem pela limpeza, a partir de 03/01/2027.
+- **Não provado no servidor real:** o visitante apagado com a sessão ainda no navegador. Provado na etapa c, com a limpeza.
 - **Para a etapa b (feito):** o rótulo da forma de pagamento e a chave `smash-burger:visitor` nas listas do README e do `CLAUDE.md`.
-- **Para a etapa c:** depois de uma falha ao renovar a sessão, a biblioteca repete a falha guardada por até 60 s. O "Tentar de novo" pode demorar esse tempo para funcionar.
+- **Para a etapa c (feito):** depois de uma falha ao renovar a sessão, a biblioteca repete a falha guardada por até 60 s. O "Tentar de novo" pode demorar esse tempo para funcionar.
 - **Para a fase 4:** o retorno `unavailable` traz o nome do produto inativo, como o plano pede. Quem testar números descobre o nome de um produto escondido; o preço, não. Hoje não há produto inativo.
 
 ### Etapa b: as telas (27/12/2026)
@@ -189,12 +189,119 @@ Cada correção tem teste que falhou antes dela, em `orders.test.js` e `PaymentV
 
 #### Pendente
 
-- **Só o Lucas confere:** os textos novos e o visual das telas.
-- **Não publicar antes da etapa c:** o aviso do pagamento diz que o pedido é apagado em 7 dias, e a limpeza ainda não existe.
+- **Textos:** o Lucas aprovou todos como estão, em 27/12/2026. Não mude nenhum sem perguntar.
+- **Só o Lucas confere:** o visual das telas.
 - **Dados de teste no servidor:** os pedidos 1031 a 1039 são desta etapa, com nomes fictícios.
-- **Para a etapa c:**
+- **Para a etapa c (feito):**
   - o aviso "Seu pedido foi recebido." a quem saiu durante o envio;
   - com o relógio do celular atrasado em horas, a biblioteca pode mandar uma sessão vencida, e o servidor a recusaria com 401. A tela diria "Não conseguimos enviar…". É suspeita: o 401 foi provado, a causa não;
   - com `smash-burger:visitor` editado à mão com caracteres inválidos, o pedido falha até a pessoa limpar os dados do site.
 - **Para a fase 4:** onde o plano cita `versionOf`, leia `shortHash`.
 - **`keyboard.mjs`:** o número de controles medidos no anel de foco da Home varia de uma rodada para outra (de 4 a 15), e já variava antes. Nenhum falhou.
+
+### Etapa c: limpeza, servidor fora e vigia (27 a 30/12/2026)
+
+#### Pronto quando
+
+| Item | Resultado | Prova |
+|---|---|---|
+| Pedido com 7 dias e 1 minuto some, e com 6 dias e 23 horas fica; visitante com pedido no prazo nunca é apagado, nem usuário que não é anônimo | **passou** | `supabase/tests/04_limpeza.sql`, com a quinta migração: 28 de 28 no Postgres 16.16, no 17.12 e no projeto real, dentro de `begin … rollback`. Inclui 7 dias exatos (some) e 1 segundo antes (fica) |
+| A tarefa está agendada no projeto real, rodou uma vez sem erro, e nenhum visitante consegue chamá-la | **falta conferir a execução depois da quinta migração**, aplicada às 22:23 UTC de 30/12 | Com a quarta, `cron.job`: `limpa-demonstracao`, `17 * * * *`, ativa. `cron.job_run_details`: 16:17:00 UTC, `succeeded`, 39 ms. Levou só o pedido 1042, com o visitante e a sessão dele, que a sessão tinha criado e envelhecido para isto; os outros 45 ficaram. `anon` e visitante recebem `42501` na função e em todo o esquema `cron` |
+| Com o Supabase bloqueado, a loja funciona, o carrinho não se perde, e o "Tentar de novo" funciona quando ele volta | **passou** | `node cena.mjs`, no servidor real, em `59cc100` e com a quinta migração: 36 de 36, `CENA OK`. Passo 5: pedidos 1066 e 1067, feitos pelo "Tentar de novo". `flow.mjs`, com o servidor simulado: 0 falhas |
+| Quem sai da tela durante o envio recebe o aviso, sem mudar de página e sem pedido em dobro | **passou** | `flow.mjs`, em `59cc100`: "Seu pedido foi recebido." na Home, 1 pedido no servidor. `PaymentView.test.js`: 7 casos de saída |
+| O script do vigia, rodado à mão, passa com o servidor no ar e falha com o endereço errado | **passou** | `node scripts/vigia-servidor.mjs`: "Servidor no ar: 11 produtos e 12 adicionais, com os nomes e os preços do site.", código 0, também no Node 22. Com um endereço errado: `::error::Sem os produtos depois de 3 tentativas: ENOTFOUND.`, código 1. Repetido em 30/12 |
+| O axe dá 0 violações nas telas alteradas, sem erro de CSP no console | **passou** | `axe-scan.mjs todos 1440,390`, em `59cc100`, com e sem movimento reduzido: 62 telas e estados (41 da loja, 21 do painel), 248 medições, 0 violações e 0 erros de CSP |
+| Os avisos de segurança do Supabase são só os já aceitos e os previstos no plano | **passou** | `get_advisors`, depois da quinta migração: 0029 no `place_order`; 0012 em `orders`, `cron.job` e `cron.job_run_details`; "Leaked Password Protection Disabled", aceito na etapa a |
+| Build, lint, a suíte inteira, os testes do banco e os roteiros de `.claude/e2e` passam | **passou** | Em `59cc100`, em 30/12: `vite build` sem avisos; `npx eslint .` com 0 erros; 1097 testes em 87 arquivos. Banco: 158 de 158 (50, 66, 14 e 28) no 16.16 e no 17.12, com as cinco migrações. `flow` 72 em 390 e 71 em 1440; `keyboard` 190 em cada altura (844, 830 e 800); `lacunas` 17; `micro-final` 35; `check-admin` 53; `perf` 15; `tokens-contrast` 99 pares; `cena` 36; `video-tour` até o fim nos dois formatos. 0 falhas |
+
+#### A sessão testou
+
+| Item | Resultado |
+|---|---|
+| Ensaio antes de aplicar a quarta migração | no projeto real, dentro de `begin … rollback`: 0 de 41 pedidos e 0 de 20 visitantes sairiam, 0 fora da regra |
+| Ensaio antes de aplicar a quinta | do mesmo jeito, em 30/12: 0 de 61 pedidos e 0 de 31 visitantes sairiam, 0 fora da regra. Com os prazos trocados de propósito, no local, o ensaio acusa |
+| A limpeza de hora em hora | 12 rodadas até 03:17 UTC de 28/12/2026, 0 sem sucesso, a mais demorada em 174 ms; 59 pedidos, nenhum vencido, e 0 visitantes na regra |
+| Quarta e quinta migração no servidor | mesmo md5 dos arquivos (`dd8c3031…` e `0d4eed93…`), com a versão que o servidor registrou. Depois da quinta, os mesmos 61 pedidos e 31 visitantes |
+| Quinta migração, antes e depois, no 16.16 e no 17.12 (30/12) | um visitante reenvia o próprio pedido vencido e não termina a transação, com 51 vencidos no banco. Antes, a limpeza estoura o prazo e nenhum sai; depois, leva menos de 10 ms, saem os 50 dos outros, e o dele sai na rodada seguinte. Pedido feito durante a limpeza, por visitante de 2 dias: fica, com o visitante |
+| Os testes pegam defeito? | 13 defeitos plantados na limpeza e 45 no serviço, na store, nas telas e no vigia. Cinco passaram na primeira rodada, e os testes foram apertados: todos pegos |
+| Relógio do aparelho 2 h adiantado, no servidor real | a sessão nova vence em 1 h pela hora do aparelho; a lista não a renova; vencida, a renovação de verdade mantém o visitante e o pedido (1059 e 1062) |
+| Volume | 10.000 pedidos vencidos de 10.000 visitantes saem em 0,16 s no Postgres local |
+| Sem `pg_cron` | as cinco migrações aplicam num Postgres sem a extensão, e a função roda |
+| Visitante apagado com a sessão no navegador | no servidor real, com o visitante que a limpeza levou: "Meus pedidos" abre vazio, sem erro, e o pedido seguinte sai com outro visitante (1048 e 1063) |
+| Workflow do vigia | `actionlint` e `zizmor` sem achados |
+
+#### Pendências das etapas a e b
+
+- **Relógio do aparelho atrasado, causa provada antes da correção:** com uma sessão vencida de verdade e o relógio 3 h atrasado, a biblioteca não renovou, mandou a sessão, e o servidor real respondeu `401 PGRST303 JWT expired`; com o relógio certo, a mesma sessão foi renovada. Ela compara o vencimento, que vem do servidor, com o relógio do aparelho. Agora o site tira essa hora da resposta, e a biblioteca calcula o vencimento pela hora do aparelho, com um cálculo que ela já tem. Se o relógio mudar com a sessão aberta, o 401 a renova uma vez e repete a chamada; se a renovação é recusada, só sai do navegador a sessão daquele token.
+- **"Tentar de novo" que demorava:** medido antes, 56 s depois de o servidor voltar, no 31º toque; agora, 0,4 s, no primeiro.
+- **`smash-burger:visitor` inválida:** com um emoji no token ou sem o código de renovação, nenhuma chamada saía do navegador. Agora a chave ilegível sai, como as outras do site, e o pedido cria outro visitante.
+- **"Seu pedido foi recebido."**: feito.
+
+#### Decisões
+
+O que mudou em relação ao plano ou não estava nele.
+
+- **São a quarta e a quinta migração, e não a segunda:** a etapa a já tinha feito duas correções, e a quinta corrige o que a conferência achou na limpeza. A mudança de status passa a ser a sexta.
+- **Trava antes de apagar o visitante:** com o `delete` direto, quem tinha mais de 1 dia e nenhum pedido, e pedia no instante da limpeza, recebia "criado" e perdia o pedido em cascata. Provado com duas conexões, no 16 e no 17: sem a trava, 0 pedidos; com ela, 1. No caso contrário, o pedido recebe o `23503`, que o site já trata.
+- **`autoRefreshToken: false`,** e não `true` como no plano: com o servidor fora, a renovação em segundo plano guardava uma falha que o primeiro toque recebia depois. A sessão continua sendo renovada quando é usada. Teste: `ordersService.test.js`, "a sessão que venceu com a aba aberta".
+- **"Tentar de novo" só quando o servidor não responde:** nos limites e no 429, tentar na hora não resolve.
+- **"Seu pedido foi recebido." fica na tela** até a pessoa fechar ou trocar de página, porque o carrinho esvazia sem outro sinal. Não aparece se ela já voltou ao pagamento ou está na confirmação daquele pedido.
+- **Falha de quem saiu durante o envio:** continua em silêncio; o carrinho e o envio pendente ficam. O plano só fala do pedido criado.
+- **Aviso de erro com botão, no celular:** o botão desce para a linha de baixo, e a reserva do pé cresce. O `keyboard.mjs` pegou o aviso cobrindo o "Confirmar pedido" em 390 px.
+- **Sessão recusada sai sem o `signOut` da biblioteca:** ele espera o servidor entre conferir e apagar, e uma sessão boa gravada nesse meio iria junto. O `forgetVisitor` confere e apaga de uma vez.
+- **Vigia:** o endereço pode vir como argumento, para testar a falha.
+- **Postgres local com o `pg_cron` de verdade,** em vez de um `cron` simulado. O `supabase/local/auth-simulado.sql` ganhou a tabela de sessões e a extensão, quando ela existe.
+
+#### Conferência independente
+
+Dois agentes que não escreveram o código. Nenhum editou nada.
+
+**No site**, em 390 e 1440 px, em Chromium e WebKit, com o servidor bloqueado, lento e voltando no meio do pedido. Cinco achados, todos corrigidos no `727da09`, cada um com teste que falhou antes:
+
+| Achado | Gravidade |
+|---|---|
+| Com o relógio do aparelho atrasado, a renovação que ficou de uma tentativa anterior, ou de outra aba, apagava a sessão boa, e a pessoa perdia os pedidos de vista. Veio da correção do relógio, nesta etapa | alta no efeito, rara |
+| `smash-burger:visitor` sem usuário e com um token ruim travava todo pedido | baixa |
+| Sair, voltar, confirmar de novo e sair dava dois avisos para um pedido só | baixa |
+| Em "Meus pedidos", uma busca antiga que falhava cobria a lista que já tinha chegado | baixa a média |
+| O foco do teclado se perdia quando a resposta esvaziava o carrinho | baixa |
+
+**No banco**, só com a chave pública: não conseguiu chamar a limpeza, ler ou mexer no agendamento, nem fazer sair um pedido no prazo. Achou dois caminhos no sentido contrário:
+
+- **Um visitante impedia a limpeza de todos (corrigido):** repetindo o envio de um pedido vencido com um filtro lento na URL, ele segurava a trava até a limpeza estourar o prazo, que é de 2 min no servidor real. Reproduzido no 16 e no 17: 51 pedidos vencidos, nenhum saía. Com a quinta migração, a limpeza pula o que está travado: 13 ms, e saem os 50 das outras pessoas.
+- **Visitante que deixa de ser anônimo (não corrigido, para o Lucas decidir):** a troca de e-mail do Supabase aceita o visitante mesmo com o login por e-mail desligado. Quem confirmasse o link viraria conta permanente, que a limpeza não apaga; o pedido dela sairia do mesmo jeito. A documentação diz que, sem um serviço de e-mail próprio, o Supabase só envia à equipe do projeto. Em 27/12/2026 não havia nenhuma conta assim. Não foi provado, para não mandar e-mail a ninguém.
+
+**Segunda conferência, só do que mudou:**
+
+- **Banco, no 16 e no 17 locais: nenhum defeito.** O ataque e as variações (pedido, visitante, travas do `place_order`) não param mais a limpeza: o atacante só adia os próprios dados. Com 10.000 vencidos e 12 pedidos presos, 0,36 s. Nas corridas em massa, 0 pedidos no prazo apagados e 0 impasses. Só uma sessão presa ainda faz a limpeza esperar, e o agente não achou como um visitante a prenderia.
+- **Site:** as correções resistiram, menos a de "Meus pedidos", que ficou incompleta. Mais quatro achados, corrigidos com teste que falhou antes:
+  - com o relógio do aparelho 1 h ou mais **adiantado**, a sessão que outra aba, ou outra tentativa, acabava de renovar parecia vencida, e a loja criava outro visitante. Gravidade alta no efeito, rara; já existia na etapa b;
+  - em "Meus pedidos", o aviso de falha ficava por cima da lista que chegava depois, uma resposta antiga trocava a lista nova pela velha, e voltar para a aba tirava o foco de "Ver cardápio".
+  - Os roteiros do agente, repetidos em Chromium e WebKit: 20 falhas antes, 0 depois, em 113 conferências.
+
+**Quinta migração já aplicada, em 30/12/2026, por outro agente: nenhum defeito.**
+
+- **No 16 e no 17 locais:** os prazos, com dados gravados de verdade; o visitante que segura o próprio pedido; e uma corrida de 12 s com 24 conexões pedindo e duas limpezas em laço: 7.143 e 6.166 pedidos criados, 0 perdidos. A mesma corrida com uma limpeza sem a trava, como controle, perdeu 33 e 67.
+- **No servidor real, só com a chave pública:** a limpeza, os esquemas `private` e `cron`, mudar a data de um pedido, apagar ou inserir direto e token forjado: tudo recusado.
+
+**Da terceira à sexta conferência do site, só do que mudou.** O relógio do aparelho voltou em quatro delas, sempre com duas abas:
+
+| Rodada | O que ainda falhava | Correção |
+|---|---|---|
+| 3ª | Relógio 10 min atrasado: visitante perdido em 5 de 12 rodadas no Chromium e 2 de 12 no WebKit. Relógio 2 h adiantado: a loja criava outro visitante, ou a biblioteca apagava o novo. E, em "Meus pedidos", o aviso de falha sumia sozinho com o servidor fora | `4873f2a`: o vencimento passa a ser calculado pela hora do aparelho; a busca antiga não esconde mais a falha de uma nova |
+| 4ª | Relógio mudado com a sessão aberta: a recusa da renovação antiga ainda apagava a sessão que a outra aba acabava de gravar (11 de 270 rodadas) | `5b2a44f`: só sai do navegador a sessão do token que o servidor recusou |
+| 5ª | Relógio que pula 1 h ou mais no segundo em que as duas abas renovam: a loja criava outro visitante (1 de 120 rodadas) | `59cc100`: com sessão guardada e não recusada, a tela oferece "Tentar de novo" em vez de criar outro |
+| 6ª | Nada nessas correções. Um caso anterior, quase impossível: ver "Pendente" | nenhuma |
+
+Cada correção tem teste que falhou antes dela. Na última rodada, 0 visitantes perdidos em 180 sorteios com pedido no meio, e 0 pessoas presas em 224 sessões editadas à mão.
+
+#### Pendente
+
+- **Quinta migração (`limpeza_sem_espera`):** aplicada em 30/12/2026, às 22:23 UTC. Falta conferir a primeira execução depois dela, a das 23:17 UTC, em `cron.job_run_details`: tem de estar `succeeded`. O histórico guarda 7 dias.
+- **Limitação conhecida, a biblioteca apaga a sessão nova:** a limpeza já levou o visitante, a pessoa tem duas abas, faz um pedido numa delas, e o relógio pula 2 h nos segundos antes de a outra receber a recusa. O pedido continua no servidor, mas ela deixa de vê-lo. As três coisas precisam coincidir.
+- **Troca de e-mail do visitante:** ver a conferência do banco, acima. Precisa estar resolvida antes de o projeto ter um serviço de e-mail próprio.
+- **Duas abas abertas antes do envio, com o mesmo carrinho:** confirmar nas duas cria dois pedidos. Já era assim na etapa b, e o plano não trata do caso. A aba aberta durante o envio não duplica.
+- **Só o Lucas confere:** os textos novos ("Tentar de novo" e "Seu pedido foi recebido.") e o resumo do vigia.
+- **Só depois de publicar (seção 4 do plano):** rodar o vigia em Actions e reativar a tarefa uma vez, para o aviso de falha chegar a quem a reativou. Até lá, o selo do README aparece sem resultado, e o projeto pode pausar por falta de uso.
+- **A partir de 03/01/2027:** os primeiros pedidos de verdade vencem. Confira se saíram.
+- **Dados de teste no servidor:** os pedidos 1040 a 1069 são desta etapa, com nomes fictícios.

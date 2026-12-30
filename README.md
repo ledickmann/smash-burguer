@@ -1,6 +1,7 @@
 # Smash Burger
 
 [![Deploy no GitHub Pages](https://github.com/ledickmann/smash-burguer/actions/workflows/deploy.yml/badge.svg)](https://github.com/ledickmann/smash-burguer/actions/workflows/deploy.yml)
+[![Vigia do servidor](https://github.com/ledickmann/smash-burguer/actions/workflows/vigia-servidor.yml/badge.svg)](https://github.com/ledickmann/smash-burguer/actions/workflows/vigia-servidor.yml)
 
 Front-end de delivery de hambúrgueres artesanais feito em Vue 3, com:
 
@@ -40,8 +41,10 @@ Front-end de delivery de hambúrgueres artesanais feito em Vue 3, com:
   - formas de pagamento: cartão de crédito ou débito na entrega, PIX ou dinheiro;
   - o servidor confere os preços: se o total mudou, a tela mostra o novo e pede outra confirmação;
   - dois cliques, ou recarregar depois de um envio sem resposta, não criam dois pedidos;
+  - com o servidor fora do ar, o carrinho fica guardado e o aviso oferece "Tentar de novo";
+  - quem sai da tela durante o envio recebe o aviso quando o pedido chega, sem mudar de página;
   - termina numa confirmação com o número do pedido, que continua lá ao recarregar.
-- **Meus pedidos:** os pedidos feitos neste navegador, com os itens, o total e o andamento. Outro navegador não os vê.
+- **Meus pedidos:** os pedidos feitos neste navegador, com os itens, o total e o andamento. Outro navegador não os vê, e cada pedido é apagado do servidor em 7 dias.
 
 As telas de login, cadastro e perfil da loja continuam no código, sem rota, até a fase 6 do [plano](./docs/evolucao/PLAN.md). Os endereços antigos delas levam a "Meus pedidos".
 
@@ -65,7 +68,7 @@ Os indicadores, os relatórios e os pedidos iniciais são dados de exemplo; veja
 ### Interface
 
 - **Design system em Material 3 Expressive:** os tokens de cor, tipografia, forma, elevação e movimento são os papéis do M3, no esquema claro gerado da semente verde-alface `#5DBB63` e na fonte Roboto. A regra base dos títulos (`h1` a `h3`) segue a escala tipográfica do M3, e o anel de foco tem 3 px. O `BaseButton` desenha os botões do M3 (filled, tonal e de texto, com a troca de forma ao pressionar e o retorno "Adicionado"), e a Home de `#/` é a do M3, igual à de referência: o hero com a "prensa" (o disco de 12 lobos que se achata uma vez na entrada, só com o movimento liberado), o feed "Hambúrgueres" com o Smash Burger em destaque e a folha de ingredientes no botão dividido de cada card, os adicionais de lanche e de sobremesa em chips, com o acréscimo de cada um, bebidas e sobremesas numa lista segmentada e o horário e contato. Os componentes dela ficam em `src/components/home/` e `src/components/ui/`. O Cardápio e o modal Personalizar também são do M3: o título direto na superfície, sem a foto atrás; as categorias num grupo conectado, com a marcada em verde; a grade com os cards do feed; e, no modal, o montador do burger sobre um prato, os ingredientes em linhas de checkbox e os adicionais numa lista segmentada. O carrinho, o pagamento e a confirmação também: os itens do carrinho numa lista segmentada, com a miniatura na forma que o produto tem na Home, e o resumo num contêiner tonal que fica à vista a partir de 1024 px; no pagamento, a entrega e a forma de pagamento em contêineres, com as formas numa lista de opções em que a marcada muda de forma e ganha o check; e, na confirmação, uma faixa verde com o número e a forma do pedido, colada ao resumo. Em "Meus pedidos", o histórico numa lista segmentada, com o andamento num rótulo de status. O login, o cadastro e o perfil, hoje sem rota, também: o painel tonal com os campos de contorno e o rótulo acima, a senha com o botão de mostrar, o erro de envio junto do botão e, no perfil, os dados e os pedidos em contêineres, com o histórico numa lista segmentada. A moldura da loja é a do M3, em todas as rotas: o cabeçalho com a marca; a toolbar com Início, Cardápio e Pedidos numa pílula e o botão do carrinho com o contador, que no celular e no tablet flutua no canto de baixo e a partir de 1024 px fica no cabeçalho fixo; e o rodapé, que fora da Home mostra também horário, endereço, WhatsApp e e-mail. Os componentes base também são do M3: o aviso é o snackbar escuro no pé da tela, que não some sozinho quando tem uma ação ou é de erro e espera um diálogo aberto fechar para aparecer; o diálogo é tonal e, no celular, vira uma folha na altura do conteúdo; as confirmações de exclusão abrem com o foco no "Cancelar"; o estado vazio fica alinhado ao início; o seletor de quantidade usa dois botões redondos, que continuam focáveis no limite; e o botão de perigo, o botão de ícone, o carregando e o desabilitado seguem o M3. A migração, etapa por etapa, está no [SPEC-material.md](./docs/direcoes/SPEC-material.md), e o design system anterior, a "Brasa", no [SPEC.md](./SPEC.md). Dos nomes de token antigos, ficam só os que as direções visuais leem.
-- **Acessibilidade**, verificada com o axe-core (nenhuma violação WCAG 2.2 AA em 60 telas e estados, 39 da loja e 21 do painel, em 1440 e 390 px, com e sem movimento reduzido):
+- **Acessibilidade**, verificada com o axe-core (nenhuma violação WCAG 2.2 AA em 62 telas e estados, 41 da loja e 21 do painel, em 1440 e 390 px, com e sem movimento reduzido):
   - navegação completa por teclado, foco visível e link "Pular para o conteúdo", sem o foco ficar debaixo da toolbar nem de um aviso;
   - diálogos que prendem e devolvem o foco;
   - avisos lidos por leitores de tela;
@@ -90,7 +93,7 @@ Os indicadores, os relatórios e os pedidos iniciais são dados de exemplo; veja
 | [BrasilAPI](https://brasilapi.com.br/) | Reserva do ViaCEP, quando ele falha ou não responde |
 | [Vitest 4](https://vitest.dev/) + [Vue Test Utils](https://test-utils.vuejs.org/) + [jsdom](https://github.com/jsdom/jsdom) | Testes unitários |
 | [ESLint](https://eslint.org/) + [Prettier](https://prettier.io/) | Lint e formatação |
-| [GitHub Actions](https://docs.github.com/actions) + [GitHub Pages](https://pages.github.com/) | Deploy |
+| [GitHub Actions](https://docs.github.com/actions) + [GitHub Pages](https://pages.github.com/) | Deploy e a consulta diária ao servidor |
 
 ## Como rodar localmente
 
@@ -144,14 +147,15 @@ O hash das senhas usa o WebCrypto, que o navegador só oferece em HTTPS e em `lo
 │   ├── e2e/              # verificação no navegador (Playwright + axe-core)
 │   └── lockfile-audit.py # confere as versões do yarn.lock na base de advisories do npm
 ├── .github/
-│   ├── workflows/        # deploy no GitHub Pages
+│   ├── workflows/        # deploy no GitHub Pages e o vigia do servidor
 │   └── dependabot.yml    # PR mensal com as versões novas das actions
 ├── docs/
 │   ├── direcoes/         # direções visuais: PESQUISA.md, pesquisa/<estilo>.md (dossiês) e desenho/<estilo>.md (+ .json)
 │   ├── evolucao/         # plano do back-end em fases (PLAN.md) e o que cada fase provou (PROGRESSO.md)
 │   └── screenshots/      # imagens deste README
+├── scripts/              # vigia-servidor.mjs, a consulta diária ao servidor
 ├── supabase/
-│   ├── migrations/       # tabelas, regras de acesso, place_order e carga do cardápio
+│   ├── migrations/       # tabelas, regras de acesso, place_order, carga do cardápio e limpeza de 7 dias
 │   ├── tests/            # testes do banco (pgTAP) e a prova com dois visitantes no servidor real
 │   └── local/            # o mínimo do Supabase para rodar os testes num Postgres comum
 ├── public/images/        # fotos do cardápio, fundos, ícones e manifest
@@ -190,7 +194,7 @@ Os pedidos ficam no servidor. O resto do estado fica no `localStorage`, nestas c
 | Chave | Conteúdo |
 |---|---|
 | `smash-burger:cart:v1` | Itens do carrinho (sem as imagens enviadas pelo painel, que voltam do cardápio) |
-| `smash-burger:visitor` | Identificação anônima do visitante no Supabase, criada no primeiro pedido. É ela que dá acesso aos pedidos: apagar esta chave é perdê-los de vista |
+| `smash-burger:visitor` | Identificação anônima do visitante no Supabase, criada no primeiro pedido. É ela que dá acesso aos pedidos: apagar esta chave é perdê-los de vista. Fora do formato, ela sai, e o próximo pedido cria outra |
 | `smash-burger:orders` | Número do último pedido e o envio ainda sem resposta (forma de pagamento, nome e o código que evita o pedido em dobro). A lista de pedidos não é gravada |
 | `smash-burger:session` e `smash-burger:account` | Sessão e cadastro das telas de conta, hoje sem rota: a loja não os grava mais. Os pedidos guardados ali por versões antigas não aparecem em "Meus pedidos" |
 | `admin` | Administrador criado à mão (no site publicado), com a senha em hash depois do primeiro login |
@@ -206,7 +210,7 @@ Para recomeçar do zero, apague os dados do site nas ferramentas do navegador.
 
 ## Testes
 
-Há 1018 testes unitários, em 86 arquivos: 952 em `src/__tests__/` e 66 nas direções visuais. Eles cobrem os pares de contraste dos tokens, a base de estilo (movimento reduzido, títulos, anel de foco, mixins do M3 e nenhum nome de token antigo na produção), os ícones registrados, o `BaseButton` (inclusive a folha de estilo compilada), os componentes e a lógica da Home do M3 copiados para a produção (foto, botão dividido, folha de ingredientes, itens de lista, cardápio, contatos, textos da loja, retorno "Adicionado", contador do carrinho e links), a moldura do M3 (toolbar, rodapé, layout da loja e as folhas de estilo compiladas), o Cardápio do M3 (o grupo de categorias com rádios nativos, a região da grade nomeada pela categoria, a categoria vazia, a folha que fecha ao trocar de categoria e o retorno no card de origem), o modal Personalizar (o prato do montador, a foto, as linhas de checkbox, os adicionais e o CTA) e as folhas de estilo dos dois, o carrinho, o pagamento e a confirmação do M3 (a lista segmentada com a miniatura pela categoria, o foco depois de remover e de desfazer, as seções com títulos, os rádios sem marcado ao abrir, o aviso de demonstração, o nome opcional, cada resposta do servidor, a confirmação recarregada, o CTA desabilitado e carregando, a faixa com o número e a forma do pedido) e as folhas de estilo deles, o campo de formulário do M3 (o erro no lugar da ajuda, a região viva do CEP, o somente leitura e o botão de mostrar a senha), o login, o cadastro e o perfil do M3 (o banner junto do botão, o aviso de conta salva, as seções, o histórico em lista segmentada e o rótulo de status) e as folhas de estilo deles, o painel do M3 (a coluna e a gaveta modal com o `inert` e a volta do foco, um item atual por rota, os atalhos com o selo, o card de produto, o rótulo de status, o seletor de imagem e o login com o banner junto do botão) e as folhas de estilo dele, a Home do M3 (as seções do desenho, o feed com o destaque, a folha de ingredientes, os adicionais em chips, as listas, o horário e contato, o modal aberto pela Home, o contrato de que nenhuma seção usa o carrinho e o cookie do destaque), os componentes base do M3 (o aviso e a store dele, com as listas vivas, o tempo por tipo, a saída na troca de rota, o foco depois de fechar e a retenção com um diálogo aberto; o diálogo, com o foco preso também a partir do título, os divisores e a região de anúncio; o estado vazio; o seletor de quantidade no limite; e as folhas de estilo deles), o isolamento da produção em relação às direções visuais, `AppToast`, o carrinho e a conferência dele com o cardápio, a conta (login, senha em hash, sessão, histórico, perfil e exclusão), as máscaras e as validações, o estado salvo no `localStorage`, as telas de cadastro, de perfil e de pagamento, "Meus pedidos" e a store dos pedidos (o envio pendente, a repetição sem pedido em dobro e a lista vazia), o painel (login e admin de teste, produtos, formulário e imagem do produto, pedidos, contadores, busca, detalhes, perfil, configurações e dados salvos), a consulta de CEP, as rotas, o script de auditoria do lockfile, as proteções do CI e do repositório (inclusive o Vitest e o ESLint sem os worktrees de `.claude/worktrees/`, e um Vite só no `yarn.lock`), a Content-Security-Policy, o que o build descarta (`console.log` e o admin de teste), o serviço de pedidos no servidor, os preços do servidor iguais aos do site e nenhuma chave secreta nos arquivos versionados. O banco tem os próprios testes, em `supabase/tests/`. O que cada um cobre, como rodar e a verificação no navegador estão em [TESTING.md](./TESTING.md).
+Há 1097 testes unitários, em 87 arquivos: 1031 em `src/__tests__/` e 66 nas direções visuais. Eles cobrem os pares de contraste dos tokens, a base de estilo (movimento reduzido, títulos, anel de foco, mixins do M3 e nenhum nome de token antigo na produção), os ícones registrados, o `BaseButton` (inclusive a folha de estilo compilada), os componentes e a lógica da Home do M3 copiados para a produção (foto, botão dividido, folha de ingredientes, itens de lista, cardápio, contatos, textos da loja, retorno "Adicionado", contador do carrinho e links), a moldura do M3 (toolbar, rodapé, layout da loja e as folhas de estilo compiladas), o Cardápio do M3 (o grupo de categorias com rádios nativos, a região da grade nomeada pela categoria, a categoria vazia, a folha que fecha ao trocar de categoria e o retorno no card de origem), o modal Personalizar (o prato do montador, a foto, as linhas de checkbox, os adicionais e o CTA) e as folhas de estilo dos dois, o carrinho, o pagamento e a confirmação do M3 (a lista segmentada com a miniatura pela categoria, o foco depois de remover e de desfazer, as seções com títulos, os rádios sem marcado ao abrir, o aviso de demonstração, o nome opcional, cada resposta do servidor, a confirmação recarregada, o CTA desabilitado e carregando, a faixa com o número e a forma do pedido) e as folhas de estilo deles, o campo de formulário do M3 (o erro no lugar da ajuda, a região viva do CEP, o somente leitura e o botão de mostrar a senha), o login, o cadastro e o perfil do M3 (o banner junto do botão, o aviso de conta salva, as seções, o histórico em lista segmentada e o rótulo de status) e as folhas de estilo deles, o painel do M3 (a coluna e a gaveta modal com o `inert` e a volta do foco, um item atual por rota, os atalhos com o selo, o card de produto, o rótulo de status, o seletor de imagem e o login com o banner junto do botão) e as folhas de estilo dele, a Home do M3 (as seções do desenho, o feed com o destaque, a folha de ingredientes, os adicionais em chips, as listas, o horário e contato, o modal aberto pela Home, o contrato de que nenhuma seção usa o carrinho e o cookie do destaque), os componentes base do M3 (o aviso e a store dele, com as listas vivas, o tempo por tipo, a saída na troca de rota, o foco depois de fechar e a retenção com um diálogo aberto; o diálogo, com o foco preso também a partir do título, os divisores e a região de anúncio; o estado vazio; o seletor de quantidade no limite; e as folhas de estilo deles), o isolamento da produção em relação às direções visuais, `AppToast`, o carrinho e a conferência dele com o cardápio, a conta (login, senha em hash, sessão, histórico, perfil e exclusão), as máscaras e as validações, o estado salvo no `localStorage`, as telas de cadastro, de perfil e de pagamento, "Meus pedidos" e a store dos pedidos (o envio pendente, a repetição sem pedido em dobro e a lista vazia), o painel (login e admin de teste, produtos, formulário e imagem do produto, pedidos, contadores, busca, detalhes, perfil, configurações e dados salvos), a consulta de CEP, as rotas, o script de auditoria do lockfile, as proteções do CI e do repositório (inclusive o Vitest e o ESLint sem os worktrees de `.claude/worktrees/`, e um Vite só no `yarn.lock`), o vigia do servidor, a Content-Security-Policy, o que o build descarta (`console.log` e o admin de teste), o serviço de pedidos no servidor, os preços do servidor iguais aos do site e nenhuma chave secreta nos arquivos versionados. O banco tem os próprios testes, em `supabase/tests/`. O que cada um cobre, como rodar e a verificação no navegador estão em [TESTING.md](./TESTING.md).
 
 ## Deploy
 
@@ -222,6 +226,13 @@ Como cada pacote é baixado de novo, o deploy depende do registro do npm: se ele
 
 O GitHub Pages não permite configurar cabeçalhos, então a Content-Security-Policy fica numa `<meta>` do `index.html`: scripts só do próprio site, e conexões só com ele, com o projeto no Supabase, com o ViaCEP e com a BrasilAPI. Um recurso novo de outra origem (script, API, imagem ou fonte) precisa entrar nessa política. O build também descarta as chamadas de `console.log` cujo valor não é usado, e o ESLint recusa um `console.log` como corpo de arrow function sem chaves, caso que o build não alcança.
 
+### Vigia do servidor
+
+O workflow [`vigia-servidor.yml`](./.github/workflows/vigia-servidor.yml) roda todo dia, às 7h23 de Brasília, só na `main`, e consulta o cardápio no Supabase com a chave pública. Ele evita que o projeto seja pausado por falta de uso e falha, com um resumo em português, se o servidor não responder, se a lista vier vazia ou se um nome ou preço for diferente do site. O selo no alto deste README mostra o último resultado.
+
+- **À mão:** `node scripts/vigia-servidor.mjs`, sem instalar nada, ou **Actions > Vigia do servidor > Run workflow**.
+- **Se falhar:** veja "Se algo parar", na seção 4 do [PLAN.md](./docs/evolucao/PLAN.md). O GitHub desliga agendamentos depois de 60 dias sem atividade no repositório.
+
 Para publicar um fork com outro nome de repositório, ajuste o `base` no `vite.config.js`.
 
 ## Documentação de design
@@ -234,8 +245,8 @@ Para publicar um fork com outro nome de repositório, ajuste o `base` no `vite.c
 ## Limitações conhecidas
 
 - **Pedidos ligados ao navegador:** sem conta, só o navegador que pediu vê o pedido. Limpar os dados do site, trocar de aparelho ou usar uma janela anônima começa do zero.
-- **Limites da demonstração:** 10 pedidos por visitante em 24 horas e 20 itens diferentes por pedido. A limpeza dos pedidos com 7 dias ainda não roda (etapa c da fase 2a).
-- **Servidor fora do ar:** o pedido não sai, o carrinho fica guardado e a tela pede para tentar de novo.
+- **Limites da demonstração:** 10 pedidos por visitante em 24 horas e 20 itens diferentes por pedido. Uma tarefa no banco apaga, de hora em hora, os pedidos com 7 dias e os visitantes anônimos sem pedido, criados há mais de 1 dia.
+- **Servidor fora do ar:** o cardápio e o carrinho funcionam. O pedido não sai, o carrinho fica guardado, e o pagamento, a confirmação e "Meus pedidos" oferecem "Tentar de novo".
 - **Senha do painel:** guardada como hash PBKDF2-SHA256 (WebCrypto, sal aleatório, 600 mil iterações), mas no navegador, onde o login também é conferido. Use dados fictícios.
 - **Pagamento simulado:** nenhuma cobrança é feita.
 - **Painel administrativo:**
