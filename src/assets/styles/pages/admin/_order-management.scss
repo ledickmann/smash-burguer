@@ -162,6 +162,11 @@
   }
 }
 
+// Fora do cabeçalho do card, que é flex, o rótulo ocuparia a linha toda
+.order-details__info .m3-status {
+  width: fit-content;
+}
+
 .order-details__items {
   display: flex;
   flex-direction: column;
