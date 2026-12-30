@@ -5,8 +5,9 @@ A memória de uma sessão para a outra. O plano é o [PLAN.md](./PLAN.md); o for
 | Fase | Situação | Branch |
 |---|---|---|
 | 1. Etapas 11 e 12 do visual | **pronta** e publicada em 27/12/2026 (PRs #68 e #69), junto com as correções de dependências (#70 e #71) | `claude/fase-1-limpeza-visual` |
-| 2a. Pedir sem conta | **etapas a e b prontas**. Na etapa c, falta só conferir a primeira limpeza depois da quinta migração | `claude/fase-2a-pedido-sem-conta` |
-| 2b em diante | não começou | — |
+| 2a. Pedir sem conta | **pronta**, na `develop` desde 30/12/2026 (PR #73). Só vai para a `main` junto com a 2b | `claude/fase-2a-pedido-sem-conta` |
+| 2b. O lado do dono | em andamento | `claude/fase-2b-painel-demonstracao` |
+| 3 em diante | não começou | — |
 
 ## Fase 1: etapas 11 e 12 do visual (27/12/2026)
 
@@ -206,7 +207,7 @@ Cada correção tem teste que falhou antes dela, em `orders.test.js` e `PaymentV
 | Item | Resultado | Prova |
 |---|---|---|
 | Pedido com 7 dias e 1 minuto some, e com 6 dias e 23 horas fica; visitante com pedido no prazo nunca é apagado, nem usuário que não é anônimo | **passou** | `supabase/tests/04_limpeza.sql`, com a quinta migração: 28 de 28 no Postgres 16.16, no 17.12 e no projeto real, dentro de `begin … rollback`. Inclui 7 dias exatos (some) e 1 segundo antes (fica) |
-| A tarefa está agendada no projeto real, rodou uma vez sem erro, e nenhum visitante consegue chamá-la | **falta conferir a execução depois da quinta migração**, aplicada às 22:23 UTC de 30/12 | Com a quarta, `cron.job`: `limpa-demonstracao`, `17 * * * *`, ativa. `cron.job_run_details`: 16:17:00 UTC, `succeeded`, 39 ms. Levou só o pedido 1042, com o visitante e a sessão dele, que a sessão tinha criado e envelhecido para isto; os outros 45 ficaram. `anon` e visitante recebem `42501` na função e em todo o esquema `cron` |
+| A tarefa está agendada no projeto real, rodou uma vez sem erro, e nenhum visitante consegue chamá-la | **passou** | Com a quinta migração, aplicada às 22:23 UTC de 30/12: a primeira execução, a das 23:17:00 UTC, saiu `succeeded` em `cron.job_run_details`, em 28 ms. Nas 80 do histórico, 0 sem sucesso. Com a quarta, `cron.job`: `limpa-demonstracao`, `17 * * * *`, ativa. `cron.job_run_details`: 16:17:00 UTC, `succeeded`, 39 ms. Levou só o pedido 1042, com o visitante e a sessão dele, que a sessão tinha criado e envelhecido para isto; os outros 45 ficaram. `anon` e visitante recebem `42501` na função e em todo o esquema `cron` |
 | Com o Supabase bloqueado, a loja funciona, o carrinho não se perde, e o "Tentar de novo" funciona quando ele volta | **passou** | `node cena.mjs`, no servidor real, em `59cc100` e com a quinta migração: 36 de 36, `CENA OK`. Passo 5: pedidos 1066 e 1067, feitos pelo "Tentar de novo". `flow.mjs`, com o servidor simulado: 0 falhas |
 | Quem sai da tela durante o envio recebe o aviso, sem mudar de página e sem pedido em dobro | **passou** | `flow.mjs`, em `59cc100`: "Seu pedido foi recebido." na Home, 1 pedido no servidor. `PaymentView.test.js`: 7 casos de saída |
 | O script do vigia, rodado à mão, passa com o servidor no ar e falha com o endereço errado | **passou** | `node scripts/vigia-servidor.mjs`: "Servidor no ar: 11 produtos e 12 adicionais, com os nomes e os preços do site.", código 0, também no Node 22. Com um endereço errado: `::error::Sem os produtos depois de 3 tentativas: ENOTFOUND.`, código 1. Repetido em 30/12 |
@@ -297,7 +298,7 @@ Cada correção tem teste que falhou antes dela. Na última rodada, 0 visitantes
 
 #### Pendente
 
-- **Quinta migração (`limpeza_sem_espera`):** aplicada em 30/12/2026, às 22:23 UTC. Falta conferir a primeira execução depois dela, a das 23:17 UTC, em `cron.job_run_details`: tem de estar `succeeded`. O histórico guarda 7 dias.
+- **Quinta migração (`limpeza_sem_espera`), conferida em 30/12/2026, às 23:18 UTC, só com leitura:** a primeira execução depois dela foi `succeeded`. Continuam os 67 pedidos e os 35 visitantes, nenhum vencido nem na regra.
 - **Limitação conhecida, a biblioteca apaga a sessão nova:** a limpeza já levou o visitante, a pessoa tem duas abas, faz um pedido numa delas, e o relógio pula 2 h nos segundos antes de a outra receber a recusa. O pedido continua no servidor, mas ela deixa de vê-lo. As três coisas precisam coincidir.
 - **Troca de e-mail do visitante:** ver a conferência do banco, acima. Precisa estar resolvida antes de o projeto ter um serviço de e-mail próprio.
 - **Duas abas abertas antes do envio, com o mesmo carrinho:** confirmar nas duas cria dois pedidos. Já era assim na etapa b, e o plano não trata do caso. A aba aberta durante o envio não duplica.
