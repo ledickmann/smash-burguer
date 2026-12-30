@@ -117,6 +117,21 @@ await recusa('B não insere direto na tabela', b.supabase.from('orders').insert(
 }));
 await recusa('B não muda preço', b.supabase.from('products').update({ price: 0.01 }).eq('id', 1));
 
+// O status, como o painel o muda: só se o pedido ainda estiver no que a tela mostra
+const mudar = ({ supabase }, mudanca, atual) =>
+  supabase.from('orders').update(mudanca).eq('id', feito?.id).eq('status', atual).select('id, status');
+confere('A leva o pedido a "Em preparo"', (await mudar(a, { status: 'preparing' }, 'pending')).data, [{ id: feito?.id, status: 'preparing' }]);
+const repetida = await mudar(a, { status: 'preparing' }, 'pending');
+confere('de outra aba, que ainda mostra "Pendente", nenhuma linha muda, sem erro', [repetida.data, repetida.error], [[], null]);
+confere('B não muda o status do pedido do A', (await mudar(b, { status: 'completed' }, 'preparing')).data, []);
+await recusa('nem quem não tem identificação', mudar({ supabase: semConta }, { status: 'completed' }, 'preparing'));
+confere('A não inventa um status', (await mudar(a, { status: 'cancelled' }, 'preparing')).error?.code, '23514');
+await recusa('A não muda o total do próprio pedido', mudar(a, { total: 0.01 }, 'preparing'));
+await recusa('nem junto com o status', mudar(a, { status: 'completed', total: 0.01 }, 'preparing'));
+await recusa('nem o dono', mudar(a, { visitor_id: b.id }, 'preparing'));
+confere('depois das tentativas, só o status mudou', (await a.supabase.from('orders').select('status, total').eq('id', feito?.id)).data,
+  [{ status: 'preparing', total: TOTAL }]);
+
 const { data: produtos } = await semConta.from('products').select('category, id, name, price').order('category').order('id');
 confere('os preços do servidor são os do site', produtos,
   Object.values(cardapio.menuItems).flat()

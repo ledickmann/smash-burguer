@@ -19,7 +19,7 @@ overriding system value values
 update public.products set active = false where category = 'foods' and id = 7;
 update public.additionals set active = false where category = 'foods' and id = 5;
 
-insert into tap (linha) select plan(50);
+insert into tap (linha) select plan(49);
 
 -- Permissões concedidas, sem depender das regras de linha
 insert into tap (linha) select results_eq(
@@ -84,7 +84,6 @@ insert into tap (linha) select throws_ok(
     values ('aaaaaaaa-0000-4000-8000-000000000001', gen_random_uuid(), 'pix', '[]', 1)$$,
   '42501', null, 'A não insere direto, nem em nome próprio');
 insert into tap (linha) select throws_ok($$update public.orders set total = 1 where id = 800001$$, '42501', null, 'A não muda o próprio total');
-insert into tap (linha) select throws_ok($$update public.orders set status = 'completed' where id = 800001$$, '42501', null, 'A ainda não muda o status');
 insert into tap (linha) select throws_ok($$update public.orders set total = 1 where id = 800002$$, '42501', null, 'A não altera o pedido do B');
 insert into tap (linha) select throws_ok($$delete from public.orders where id = 800002$$, '42501', null, 'A não apaga o pedido do B');
 insert into tap (linha) select throws_ok($$delete from public.orders where id = 800001$$, '42501', null, 'A não apaga nem o próprio');
