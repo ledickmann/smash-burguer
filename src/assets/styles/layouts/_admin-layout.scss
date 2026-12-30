@@ -68,7 +68,6 @@
   }
 }
 
-// A faixa do lado do dono, como o aviso do pagamento, com o texto na medida do painel
 .admin-faixa {
   @include reserva-de-sombra;
 
@@ -82,7 +81,6 @@
   color: var(--m3-info);
 }
 
-// O ícone centrado na altura da primeira linha do texto
 .admin-faixa__icone {
   display: inline-flex;
   flex-shrink: 0;

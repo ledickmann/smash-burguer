@@ -31,7 +31,7 @@
   }
 }
 
-// O "#1050" do h2 (o título do AdminCard) tabular; o nome do cliente pode ter 40 letras sem espaço
+// O número no h2 (o título do AdminCard) tabular; o nome do cliente pode ter 40 letras sem espaço
 .orders-list :deep(.admin-card__title) {
   min-width: 0;
   font-variant-numeric: tabular-nums;
