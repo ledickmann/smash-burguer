@@ -279,6 +279,21 @@ describe('OrderManagement: mudar o status', () => {
     ]);
   });
 
+  it('a nova tentativa tira o aviso da falha daquele pedido, e só dele', async () => {
+    const { wrapper, toast } = await mountPage('/admin/orders', pedido(1051), pedido(1050));
+    setOrderStatus.mockResolvedValue({ result: 'offline' });
+    await clicar(updateButtons(wrapper)[0]);
+    await clicar(updateButtons(wrapper)[1]);
+    setOrderStatus.mockResolvedValue({ result: 'updated', order: pedido(1051, { status: 'preparing' }) });
+
+    await clicar(updateButtons(wrapper)[0]);
+
+    expect(toast.toasts.map(({ message }) => message)).toEqual([
+      'Não conseguimos mudar o status do pedido #1050 agora. Tente de novo em instantes.',
+      'Pedido #1051: Em preparo.',
+    ]);
+  });
+
   it('pedido já alterado em outra aba: mostra o status de lá e avisa', async () => {
     const { wrapper, toast } = await mountPage('/admin/orders', pedido(1050));
     setOrderStatus.mockResolvedValue({ result: 'stale' });

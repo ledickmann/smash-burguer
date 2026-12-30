@@ -1,5 +1,5 @@
 /* global process */
-// A cena do docs/evolucao/PLAN.md (seções 1 e 6), no servidor real: passos 1, 4 e 5. O 2 e o 3 entram na fase 2b.
+// A cena do docs/evolucao/PLAN.md (seções 1 e 6), inteira, no servidor real.
 // Cada execução cria dois visitantes e quatro pedidos, e a rede tem limite de cerca de 30 visitantes novos por hora:
 // para repetir muito, use o flow.mjs, que simula o servidor.
 // uso: node cena.mjs
@@ -34,8 +34,17 @@ const cartoes = (page) => page.evaluate(() => [...document.querySelectorAll('.or
   status: c.querySelector('.m3-status').textContent.trim(),
   detalhes: [...c.querySelectorAll('.order-summary__detail')].map((d) => d.textContent.trim()),
 })));
+// Os cards do painel: os do visitante e, depois, os de exemplo
+const cards = (page) => page.evaluate(() => [...document.querySelectorAll('.orders-list > li')].map((li) => ({
+  titulo: li.querySelector('h2').textContent.trim(),
+  status: li.querySelector('.m3-status').textContent.trim(),
+  detalhes: [...li.querySelectorAll('.order-info__detalhe')].map((d) => d.textContent.trim()),
+  blocos: [...li.querySelectorAll('.order-info__block')].slice(1).map((b) => b.querySelector('p').textContent.trim()),
+  total: li.querySelector('.order-info__total-value').textContent,
+})));
+const EXEMPLOS = 'Pedido de João da Silva #1,Pedido de Maria de Souza #2';
 
-// Passo 1. Em 390, com o nome; em 1440, sem digitar nada
+// Passos 1 a 3. Em 390, com o nome; em 1440, sem digitar nada
 const pedir = async (w, nome) => {
   const { page, erros, servidor } = await abrir(w);
   const foto = async (tela) => { if (OUT) await page.screenshot({ path: `${OUT}/cena-${tela}-${w}.png`, fullPage: true }); };
@@ -84,12 +93,55 @@ const pedir = async (w, nome) => {
   ok(lista.length === 1 && lista[0].numero === `Pedido #${order.id}` && norm(lista[0].total) === naTela && lista[0].status === 'Recebido', '"Meus pedidos" tem só este pedido, mesmo com dois cliques em confirmar', JSON.stringify(lista));
   ok(lista[0]?.detalhes.join(' | ') === 'Sem cebola | +1 bacon', 'com a personalização', lista[0]?.detalhes.join(' | '));
   await foto('meus-pedidos');
+
+  // Passo 2. Um toque, da confirmação ao pedido no painel
+  await page.goBack();
+  await confirmacao();
+  await page.getByRole('link', { name: 'Ver como o dono recebe' }).click();
+  const card = page.locator(`#pedido-${order.id}`);
+  await card.waitFor({ timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  const painel = await cards(page);
+  const titulo = `${nome ? `Pedido de ${nome}` : 'Seu pedido'} #${order.id}`;
+  ok(page.url().endsWith(`#/admin/orders?order=${order.id}`) && painel.map((c) => c.titulo).join() === `${titulo},${EXEMPLOS}`, '"Ver como o dono recebe" abre o painel, com o pedido antes dos exemplos', painel.map((c) => c.titulo).join());
+  const [meu] = painel;
+  ok(meu.detalhes.join(' | ') === 'Sem cebola | +1 bacon' && norm(meu.total) === naTela && meu.status === 'Pendente' && meu.blocos[0] === 'PIX', 'com a personalização, o total e a forma certos', JSON.stringify(meu));
+  const vista = await card.evaluate((el) => { const r = el.getBoundingClientRect(); return { foco: document.activeElement === el, topo: Math.round(r.top), base: Math.round(r.bottom), janela: innerHeight }; });
+  ok(vista.foco && vista.topo >= 64 && vista.base <= vista.janela, 'o card do pedido abre inteiro na tela, com o foco nele', JSON.stringify(vista));
+  await foto('painel');
+
+  // Uma segunda aba, aberta antes da mudança
+  const outraAba = await page.context().newPage();
+  await outraAba.goto(`${BASE}#/admin/orders`);
+  await outraAba.locator(`#pedido-${order.id}`).waitFor({ timeout: 15000 }).catch(() => {});
+
+  // Passo 3. O dono avança, e o cliente vê
+  const gravado = page.waitForResponse((r) => r.request().method() === 'PATCH');
+  await card.getByRole('button', { name: 'Atualizar status' }).click();
+  const linhas = await (await gravado).json();
+  await page.locator('.toast', { hasText: `Pedido #${order.id}: Em preparo.` }).waitFor({ timeout: 15000 }).catch(() => {});
+  ok(linhas.length === 1 && linhas[0].status === 'preparing' && (await cards(page))[0].status === 'Em preparo', 'o dono avança para "Em preparo", gravado no servidor', JSON.stringify(linhas.map((l) => [l.id, l.status])));
+  await foto('painel-em-preparo');
+  await card.getByRole('link', { name: 'Ver como cliente' }).click();
+  await page.locator('.order-card').first().waitFor({ timeout: 15000 }).catch(() => {});
+  const cliente = await cartoes(page);
+  ok(page.url().endsWith(`#/orders?order=${order.id}`) && cliente[0]?.numero === `Pedido #${order.id}` && cliente[0]?.status === 'Em preparo', '"Ver como cliente" volta ao mesmo pedido, com o andamento novo', JSON.stringify(cliente.map((c) => [c.numero, c.status])));
+  await page.reload();
+  await page.locator('.order-card').first().waitFor({ timeout: 15000 }).catch(() => {});
+  ok((await cartoes(page))[0]?.status === 'Em preparo', 'que continua depois de recarregar');
+  await foto('cliente-em-preparo');
+
+  await outraAba.locator(`#pedido-${order.id}`).getByRole('button', { name: 'Atualizar status' }).click();
+  await outraAba.locator('.toast').waitFor({ timeout: 15000 }).catch(() => {});
+  const aviso = norm(await outraAba.locator('.toast__message').textContent({ timeout: 1000 }).catch(() => ''));
+  ok(aviso === `O pedido #${order.id} já tinha mudado. Agora está em “Em preparo”.` && (await cards(outraAba))[0].status === 'Em preparo', 'a outra aba, com o status velho na tela, não pula uma etapa: avisa e mostra o atual', aviso);
+  await outraAba.close();
   return { w, page, erros, ok, relato, id: order.id };
 };
 
 const visitantes = await Promise.all([pedir(390, 'Ana'), pedir(1440, '')]);
 
-// Passo 4. Cada visitante só vê o seu, e um navegador limpo não vê nenhum, nem com o número na mão
+// Passo 4. Cada visitante só vê o seu, dos dois lados, e um navegador limpo não vê nenhum, nem com o número na mão
 await Promise.all(visitantes.map(async ({ page, ok, erros, w }, i) => {
   const alheio = visitantes[1 - i].id;
   await page.getByRole('button', { name: 'Atualizar' }).click();
@@ -97,7 +149,17 @@ await Promise.all(visitantes.map(async ({ page, ok, erros, w }, i) => {
   const numeros = (await cartoes(page)).map((c) => c.numero);
   ok(numeros.length === 1 && !numeros.includes(`Pedido #${alheio}`), 'não vê o pedido do outro visitante', `${numeros} (o outro é #${alheio})`);
 
+  await page.goto(`${BASE}#/admin/orders?order=${alheio}`);
+  await page.locator('.orders-list > li').nth(2).waitFor({ timeout: 15000 }).catch(() => {});
+  const noPainel = (await cards(page)).map((c) => c.titulo);
+  ok(noPainel.length === 3 && !noPainel.some((t) => t.endsWith(`#${alheio}`)), 'nem no painel, com o número do outro no endereço', noPainel.join());
+
   const limpo = await abrir(w);
+  await limpo.page.goto(BASE + '#/admin');
+  await limpo.page.locator('.orders-list > li').first().waitFor({ timeout: 15000 }).catch(() => {});
+  await limpo.page.waitForTimeout(500);
+  const direto = { titulos: (await cards(limpo.page)).map((c) => c.titulo).join(), aviso: norm(await limpo.page.locator('.order-management__aviso').textContent()) };
+  ok(direto.titulos === EXEMPLOS && direto.aviso === '' && limpo.servidor.length === 0 && limpo.erros.length === 0, 'o painel aberto direto, sem nunca ter pedido, mostra só os exemplos, sem erro nem chamada ao servidor', JSON.stringify(direto));
   await limpo.page.goto(BASE + '#/orders');
   const vazio = norm(await limpo.page.locator('.orders-page .empty-state__title').textContent({ timeout: 15000 }).catch(() => ''));
   ok(vazio === 'Nenhum pedido por aqui' && limpo.servidor.length === 0, 'outro navegador limpo vê a lista vazia, sem erro', vazio);
@@ -125,6 +187,13 @@ await Promise.all(visitantes.map(async ({ page, ok, erros, w, id }) => {
   const lista = norm(await page.locator('.orders-page .empty-state__title').textContent({ timeout: 15000 }).catch(() => ''));
   ok(lista === 'Não conseguimos carregar seus pedidos agora', 'sem servidor, "Meus pedidos" avisa em vez de dizer que não há pedidos', lista);
   await foto('sem-servidor-pedidos');
+
+  await page.goto(BASE + '#/admin/orders');
+  await page.reload();
+  const painel = norm(await page.locator('.order-management .empty-state__title').textContent({ timeout: 15000 }).catch(() => ''));
+  const exemplos = (await cards(page)).map((c) => c.titulo).join();
+  ok(painel === 'Não conseguimos carregar seus pedidos agora' && exemplos === EXEMPLOS, 'sem servidor, o painel avisa, e os exemplos continuam', `${painel} | ${exemplos}`);
+  await foto('sem-servidor-painel');
 
   await page.goto(BASE + '#/');
   await page.reload();

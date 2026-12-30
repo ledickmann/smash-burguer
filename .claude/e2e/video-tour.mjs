@@ -11,9 +11,6 @@ const MODE = process.argv[2] || 'celular';
 const OUT = './video';
 fs.mkdirSync(`${OUT}/${MODE}`, { recursive: true });
 
-// Admin fictício, criado à mão na chave `admin` como no site publicado
-const ADMIN = { firstName: 'Ana', lastName: 'Costa', email: 'admin@example.com', password: 'painel123', role: 'admin' };
-
 // Indicador de toque/cursor e legenda: só para o vídeo, não fazem parte do site
 const OVERLAY = () => {
   const style = document.createElement('style');
@@ -53,12 +50,11 @@ const ctx = await browser.newContext(isPhone
   : { viewport: VIEW });
 // O tempo de resposta do servidor de verdade, para o "Enviando pedido…" aparecer
 await simularSupabase(ctx, { atraso: 400 });
-await ctx.addInitScript((a) => {
+await ctx.addInitScript(() => {
   if (sessionStorage.getItem('__seed')) return;
   localStorage.clear();
-  localStorage.setItem('admin', a);
   sessionStorage.setItem('__seed', '1');
-}, JSON.stringify(ADMIN));
+});
 await ctx.addInitScript(OVERLAY);
 const page = await ctx.newPage();
 
@@ -68,6 +64,19 @@ const caption = (text) => page.evaluate((t) => window.__caption?.(t), text);
 // As categorias do Cardápio são rádios nativos escondidos (etapa 6): o toque e o clique vão no rótulo
 const pilula = (nome) => page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: nome, exact: true });
 const categoria = (nome) => page.locator('.category-tabs__opcao', { has: page.getByRole('radio', { name: nome, exact: true }) });
+// A cena do plano: o pedido no painel, o status novo e a volta ao lado do cliente
+const ladoDoDono = async () => {
+  await press(page.getByRole('link', { name: 'Ver como o dono recebe' }));
+  await wait(1800);
+  await caption('O pedido, do lado do dono');
+  await wait(1600);
+  await press(page.getByRole('button', { name: 'Atualizar status' }).first());
+  await wait(2000);
+  await press(page.getByRole('link', { name: 'Ver como cliente' }).first());
+  await wait(1200);
+  await caption('E o andamento, do lado do cliente');
+  await wait(2200);
+};
 const press = async (locator) => {
   await locator.scrollIntoViewIfNeeded();
   await wait(250);
@@ -89,7 +98,6 @@ const scrollTour = async (step, pause) => {
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
   await wait(1200);
 };
-const go = async (hash) => { await page.evaluate((h) => { location.hash = h; }, hash); await wait(700); await page.waitForLoadState('networkidle'); };
 
 await page.goto(BASE + '#/');
 await page.waitForLoadState('networkidle');
@@ -197,11 +205,7 @@ if (isPhone) {
   await wait(2400);
   await caption('Pedido confirmado');
   await wait(2000);
-  await press(page.getByRole('link', { name: 'Ver meus pedidos' }));
-  await wait(1400);
-  await caption('Meus pedidos');
-  await press(page.locator('.order-card__summary').first());
-  await wait(1800);
+  await ladoDoDono();
 } else {
   // 1. Home
   await caption('Home');
@@ -239,26 +243,17 @@ if (isPhone) {
   await caption('Carrinho');
   await wait(2200);
 
-  // 4. Admin
-  await go('#/admin/login');
-  await caption('Painel administrativo');
+  // 4. Pagamento e o lado do dono
+  await press(page.getByRole('link', { name: 'Finalizar pedido' }));
   await wait(1200);
-  await press(page.locator('#email'));
-  await page.keyboard.type(ADMIN.email, { delay: 50 });
-  await press(page.locator('#password'));
-  await page.keyboard.type(ADMIN.password, { delay: 60 });
-  await press(page.getByRole('button', { name: 'Entrar', exact: true }));
-  await wait(2600);
-  for (const name of ['Produtos', 'Pedidos', 'Relatórios']) {
-    await press(page.getByRole('link', { name, exact: true }));
-    await wait(1800);
-  }
-  await press(page.getByRole('link', { name: 'Produtos', exact: true }));
-  await wait(900);
-  await press(page.getByRole('button', { name: 'Novo produto' }));
-  await wait(1800);
-  await page.keyboard.press('Escape');
-  await wait(1200);
+  await caption('Pagamento sem conta');
+  await press(page.locator('label', { hasText: 'PIX' }));
+  await wait(800);
+  await press(page.getByRole('button', { name: /^Confirmar pedido/ }));
+  await wait(2400);
+  await caption('Pedido confirmado');
+  await wait(1600);
+  await ladoDoDono();
 }
 
 await wait(600);

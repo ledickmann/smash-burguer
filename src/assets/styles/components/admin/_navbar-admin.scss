@@ -39,9 +39,15 @@
   }
 }
 
-// Abaixo de md, o rótulo inteiro não deixaria lugar para a busca; o nome acessível é sempre o inteiro
+// Abaixo de md, o ícone e o rótulo inteiro não deixariam lugar para a busca; o nome acessível é sempre o inteiro
 .navbar-admin__loja-inteiro {
   display: none;
+}
+
+@include below(md) {
+  .navbar-admin__loja :deep(.btn__icon) {
+    display: none;
+  }
 }
 
 @include up(md) {

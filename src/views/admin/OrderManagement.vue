@@ -286,14 +286,19 @@ const outcomeOf = (id, { result, status }) => {
   };
 };
 
+// O aviso de erro não expira: a tentativa seguinte o tira
+const failureNotices = {};
+
 const updateStatus = async (order, event) => {
   const button = event.currentTarget;
+  toast.dismiss(failureNotices[order.id]);
   const change = ordersStore.advanceStatus(order.id);
   await keepFocus(button);
   const outcome = await change;
   if (!outcome) return;
 
-  toast.show(outcomeOf(order.id, outcome));
+  const notice = toast.show(outcomeOf(order.id, outcome));
+  if (outcome.result === "offline") failureNotices[order.id] = notice;
   await keepFocus(button);
   // O aviso cobriria o botão focado. O jsdom não tem scrollIntoView
   if (!ultimaPorPonteiro) document.activeElement?.scrollIntoView?.({ block: "nearest" });
