@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import router from '../router';
-import { useUserStore } from '../stores/userStore';
+import { useCartStore } from '../stores/cart';
+import { useOrdersStore } from '../stores/orders';
+import { useToastStore } from '../stores/toast';
 
 describe('guards do roteador', () => {
   beforeEach(async () => {
@@ -14,24 +16,33 @@ describe('guards do roteador', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it('com sessão aberta, o cadastro leva ao destino interno do redirect ou ao perfil', async () => {
-    useUserStore().setUser({ firstName: 'Maria', email: 'maria@example.com' });
+  it.each(['/login', '/register', '/profile', '/login?redirect=/payment', '/profile#seus-pedidos'])(
+    'o endereço antigo %s leva a "Meus pedidos", sem a query nem a âncora',
+    async (antigo) => {
+      await router.push(antigo);
 
-    await router.push('/register');
-    expect(router.currentRoute.value.fullPath).toBe('/profile');
+      expect(router.currentRoute.value.fullPath).toBe('/orders');
+      expect(document.title).toBe('Meus pedidos · Smash Burger');
+    },
+  );
 
-    await router.push('/register?redirect=/menu');
-    expect(router.currentRoute.value.fullPath).toBe('/menu');
+  it('o pagamento exige só o carrinho com itens', async () => {
+    await router.push('/payment');
+    expect(router.currentRoute.value.path).toBe('/cart');
+    expect(useToastStore().toasts.map(({ message }) => message)).toEqual(['Seu carrinho está vazio.']);
 
-    await router.push({ path: '/register', query: { redirect: '//example.com' } });
-    expect(router.currentRoute.value.fullPath).toBe('/profile');
+    useCartStore().addItem({ productId: 2, category: 'drinks', name: 'Coca Cola Lata', unitPrice: 4.99 });
+    await router.push('/payment');
+    expect(router.currentRoute.value.fullPath).toBe('/payment');
   });
 
-  it('sem sessão, o perfil leva ao login com o redirect de volta para ele', async () => {
-    await router.push('/profile');
+  it('a confirmação exige só o número do último pedido, porque a lista não fica no navegador', async () => {
+    await router.push('/confirmation');
+    expect(router.currentRoute.value.path).toBe('/menu');
 
-    expect(router.currentRoute.value.path).toBe('/login');
-    expect(router.currentRoute.value.query).toEqual({ redirect: '/profile' });
+    useOrdersStore().lastOrderId = 1050;
+    await router.push('/confirmation');
+    expect(router.currentRoute.value.path).toBe('/confirmation');
   });
 
   it('o foco por rota age na troca de página, e não quando só a query muda', async () => {
@@ -52,12 +63,6 @@ describe('guards do roteador', () => {
 
     main.remove();
     search.remove();
-  });
-
-  it('sem sessão, o cadastro abre', async () => {
-    await router.push('/register');
-
-    expect(router.currentRoute.value.fullPath).toBe('/register');
   });
 
   it('o painel inteiro exige admin pelo registro pai, e não pelo meta de cada filha', async () => {

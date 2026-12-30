@@ -22,8 +22,8 @@
       <li v-for="order in filteredOrders" :key="order.id">
         <AdminCard :title="`Pedido #${order.id}`">
           <template #header-actions>
-            <M3RotuloStatus :tom="tomDoStatus(order.status)">
-              {{ STATUS_LABELS[order.status] ?? order.status }}
+            <M3RotuloStatus :tom="OWNER_STATUS[order.status].tone">
+              {{ OWNER_STATUS[order.status].label }}
             </M3RotuloStatus>
           </template>
 
@@ -99,8 +99,8 @@
           <div>
             <dt>Status</dt>
             <dd>
-              <M3RotuloStatus :tom="tomDoStatus(detailsOrder.status)">
-                {{ STATUS_LABELS[detailsOrder.status] ?? detailsOrder.status }}
+              <M3RotuloStatus :tom="OWNER_STATUS[detailsOrder.status].tone">
+                {{ OWNER_STATUS[detailsOrder.status].label }}
               </M3RotuloStatus>
             </dd>
           </div>
@@ -145,8 +145,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { formatPrice } from "@/utils/formatters";
-import { ORDER_STATUSES, STATUS_LABELS, useAdminOrdersStore } from "@/stores/adminOrders";
+import { useAdminOrdersStore } from "@/stores/adminOrders";
 import { useToastStore } from "@/stores/toast";
+import { ORDER_STATUSES, OWNER_STATUS } from "@/utils/orderStatus";
 import { matchesSearch, searchQueryOf } from "@/utils/search";
 import AdminCard from "@/components/admin/AdminCard.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -157,14 +158,9 @@ import M3RotuloStatus from "@/components/ui/M3RotuloStatus.vue";
 
 const LAST_STATUS = ORDER_STATUSES.at(-1);
 
-// Tom do rótulo por status (só apresentação): "Em preparo" e "A caminho" no mesmo info, porque o texto
-// os distingue; status fora da lista não chega à tela (a store o tira), e cairia no info
-const TONS = { pending: "aviso", preparing: "info", delivery: "info", completed: "sucesso" };
-const tomDoStatus = (status) => TONS[status] ?? "info";
-
 const STATUS_FILTERS = [
   { value: "", label: "Todos" },
-  ...ORDER_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] })),
+  ...ORDER_STATUSES.map((value) => ({ value, label: OWNER_STATUS[value].label })),
 ];
 
 const ordersStore = useAdminOrdersStore();
@@ -233,7 +229,7 @@ const updateStatus = async (order, event) => {
   const button = event?.currentTarget;
   const status = ordersStore.advanceStatus(order.id);
   if (!status) return;
-  toast.show({ message: `Pedido #${order.id}: ${STATUS_LABELS[status]}.` });
+  toast.show({ message: `Pedido #${order.id}: ${OWNER_STATUS[status].label}.` });
   await nextTick();
   if (button && (!button.isConnected || button.disabled)) {
     titleRef.value?.focus();

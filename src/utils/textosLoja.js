@@ -65,6 +65,11 @@ export const CONTATOS = [
   },
 ];
 
+// Pagamento. O endereço não vai ao servidor
+export const ENDERECO_EXEMPLO = ["Rua do Exemplo, 123", "Centro", "Navegantes/SC"];
+export const AVISO_DEMONSTRACAO =
+  "Esta loja é uma demonstração: nada será cobrado nem entregue. O pedido fica guardado por 7 dias e depois é apagado.";
+
 // src/views/MenuView.vue: a frase do cabeçalho do Cardápio
 export const FRASE_CARDAPIO = "Escolha, personalize e peça.";
 

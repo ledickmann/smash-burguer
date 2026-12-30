@@ -6,6 +6,7 @@
 
 import { defineStore } from "pinia";
 import productsData from "../json/products.json";
+import { shortHash } from "@/utils/hash";
 import { isCatalogProduct, isPlainObject } from "@/utils/storedState";
 
 export const CATEGORIES = ["foods", "drinks", "desserts"];
@@ -16,16 +17,8 @@ export const UPLOAD_BUDGET = 2_000_000;
 
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
-// Versão do cardápio publicado: um hash simples do JSON. Se ela mudar, as alterações
-// salvas do painel são descartadas, para o cardápio novo aparecer
-const versionOf = (text) => {
-  let hash = 5381;
-  for (let index = 0; index < text.length; index += 1) {
-    hash = (hash * 33 + text.charCodeAt(index)) >>> 0;
-  }
-  return hash.toString(36);
-};
-export const CATALOG_VERSION = versionOf(JSON.stringify(productsData.menuItems));
+// Se o cardápio publicado mudar, as alterações salvas do painel são descartadas, para o novo aparecer
+export const CATALOG_VERSION = shortHash(JSON.stringify(productsData.menuItems));
 
 // Cada categoria sai do JSON na primeira leitura
 const loadCategory = (state, category) => {

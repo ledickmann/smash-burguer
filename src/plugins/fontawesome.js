@@ -29,6 +29,7 @@ import {
   faCreditCard,
   faQrcode,
   faMoneyBill,
+  faReceipt,
   faChevronRight,
   faHouse,
   faChevronDown,
@@ -67,6 +68,7 @@ library.add(
   faCreditCard,
   faQrcode,
   faMoneyBill,
+  faReceipt,
   faChevronRight,
   // Ícones da Home do M3 (SPEC-material, decisão c): usados por nome nas cópias de produção
   faHouse,

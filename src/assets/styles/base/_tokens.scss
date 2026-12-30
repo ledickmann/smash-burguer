@@ -220,3 +220,8 @@
   // Círculo das Homes do acervo (a produção usa --m3-forma-full)
   --radius-round: 50%;
 }
+
+// No celular, o aviso de erro com ação ganha uma linha para os botões: 124 px em vez de 92
+:root:has(.toast--error .toast__action) {
+  --m3-toast-reserva: 9rem;
+}

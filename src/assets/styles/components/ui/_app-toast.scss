@@ -97,6 +97,23 @@
   color: var(--m3-inverse-on-surface);
 }
 
+// O erro com ação ("Tentar de novo") tem texto longo: ao lado do botão, no celular, ele viraria uma coluna alta
+@include below(sm) {
+  .toast--error:has(.toast__action) {
+    flex-wrap: wrap;
+    row-gap: 0;
+
+    .toast__message {
+      flex-basis: calc(100% - 1.25rem - var(--space-2));
+      padding-bottom: 0;
+    }
+
+    .toast__action {
+      margin-inline-start: auto;
+    }
+  }
+}
+
 // Anel por dentro, em inverse-on-surface: o secondary mede 2,02 sobre o aviso, e o anel por fora
 // encostaria na página clara
 .toast .btn:is(.toast__action, .toast__close):focus-visible {

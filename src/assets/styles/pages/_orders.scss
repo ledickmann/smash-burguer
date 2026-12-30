@@ -1,0 +1,139 @@
+@use "../base/breakpoints" as *;
+@use "../base/m3" as *;
+
+.orders-page {
+  padding-block: var(--space-5) var(--space-8);
+
+  @include up(md) {
+    padding-top: var(--space-7);
+  }
+}
+
+// Com zoom, o "Atualizar" quebra para a linha de baixo, alinhado ao início
+.orders-page__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  max-width: 48rem;
+  margin-bottom: var(--space-5);
+
+  @include up(md) {
+    margin-bottom: var(--space-6);
+  }
+}
+
+.orders-page__carregando {
+  @include tipo(body-l);
+
+  color: var(--m3-on-surface-variant);
+  letter-spacing: var(--m3-body-l-tracking);
+}
+
+// Bandeja com cantos concêntricos aos dos cartões (28 = 20 + 8), como a do carrinho
+.orders-page__lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m3-vao-segmento);
+  max-width: 48rem;
+  padding: var(--space-2);
+  border-radius: var(--m3-forma-xl);
+  background: var(--m3-surface-container-low);
+}
+
+// Nas cores forçadas, o fundo e o vão de 2 px somem: a borda separa os cartões
+.order-card {
+  --m3-item-canto-cima: var(--m3-forma-xs);
+  --m3-item-canto-baixo: var(--m3-forma-xs);
+
+  @include reserva-de-sombra;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--m3-item-canto-cima) var(--m3-item-canto-cima) var(--m3-item-canto-baixo)
+    var(--m3-item-canto-baixo);
+  background: var(--m3-surface-container-lowest);
+  color: var(--m3-on-surface);
+
+  &:first-child {
+    --m3-item-canto-cima: var(--m3-forma-l-aumentada);
+  }
+
+  &:last-child {
+    --m3-item-canto-baixo: var(--m3-forma-l-aumentada);
+  }
+}
+
+.order-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.order-card__number,
+.order-card__total {
+  @include tipo(title-m, 500);
+
+  letter-spacing: var(--m3-title-m-tracking);
+}
+
+.order-card__meta {
+  @include tipo(body-m);
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--m3-on-surface-variant);
+  letter-spacing: var(--m3-body-m-tracking);
+}
+
+.order-card__status {
+  margin-inline-start: auto;
+}
+
+// O anel fica por dentro: com o recuo que alinha o texto, o de fora passaria da borda do cartão
+.order-card__summary {
+  @include camada-de-estado;
+  @include anel-interno;
+  @include tipo(label-l, 500);
+
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  min-height: var(--target-min);
+  margin-inline-start: calc(-1 * var(--space-3));
+  padding-inline: var(--space-3);
+  border-radius: var(--m3-forma-full);
+  color: var(--m3-primary);
+  letter-spacing: var(--m3-label-l-tracking);
+  list-style: none;
+  cursor: pointer;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+}
+
+.order-card__chevron--aberto {
+  display: none;
+}
+
+.order-card__details[open] .order-card__chevron--fechado {
+  display: none;
+}
+
+.order-card__details[open] .order-card__chevron--aberto {
+  display: inline-block;
+}
+
+.order-card__details[open] .order-card__summary {
+  margin-bottom: var(--space-2);
+}

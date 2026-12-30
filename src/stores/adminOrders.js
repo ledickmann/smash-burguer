@@ -2,17 +2,8 @@
 // navegador (`smash-burger:admin-orders`), com o status de cada um. A tela Pedidos e os
 // contadores da barra do painel leem daqui; Configurações restaura os de exemplo.
 import { defineStore } from "pinia";
+import { ORDER_STATUSES } from "@/utils/orderStatus";
 import { isAdminOrder } from "@/utils/storedState";
-
-// Ordem do andamento de um pedido; "completed" é o último
-export const ORDER_STATUSES = ["pending", "preparing", "delivery", "completed"];
-
-export const STATUS_LABELS = {
-  pending: "Pendente",
-  preparing: "Em preparo",
-  delivery: "A caminho",
-  completed: "Concluído",
-};
 
 const sampleOrders = () => [
   {
