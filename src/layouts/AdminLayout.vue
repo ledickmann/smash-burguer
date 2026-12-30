@@ -21,6 +21,12 @@
     />
 
     <main id="conteudo" ref="mainRef" class="admin-main" tabindex="-1" :inert="gavetaAberta || undefined">
+      <p class="admin-faixa">
+        <span class="admin-faixa__icone" aria-hidden="true">
+          <font-awesome-icon :icon="['fas', 'circle-info']" />
+        </span>
+        {{ PANEL_NOTICE }}
+      </p>
       <RouterView />
     </main>
   </div>
@@ -30,6 +36,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useScrollLock } from "@/composables/useScrollLock";
+import { PANEL_NOTICE } from "@/utils/painelDemo";
 import SidebarAdmin from "@/components/admin/layout/SidebarAdmin.vue";
 import TheNavbarAdmin from "@/components/admin/layout/TheNavbarAdmin.vue";
 

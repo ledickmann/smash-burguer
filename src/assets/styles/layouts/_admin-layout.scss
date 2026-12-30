@@ -68,13 +68,35 @@
   }
 }
 
+// A faixa do lado do dono, como o aviso do pagamento, com o texto na medida do painel
+.admin-faixa {
+  @include reserva-de-sombra;
+
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--m3-forma-l);
+  background: var(--m3-info-container);
+  color: var(--m3-info);
+}
+
+// O ícone centrado na altura da primeira linha do texto
+.admin-faixa__icone {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: var(--m3-body-m-linha);
+}
+
 // Sem toolbar flutuante no painel: a reserva do pé da loja (_reset.scss, abaixo de lg) sai
 :global(html:has(.admin-layout)) {
   --m3-barra-reserva: 0rem;
 }
 
 // O aviso (toast) fica no pé, como na loja (_app-toast.scss); a partir de lg, começa depois da coluna,
-// alinhado ao h1, sem cruzar o "Sair" do pé dela (desenho dos componentes base, §4.5). Vence a regra
+// alinhado ao h1, sem cruzar o "Voltar para a loja" do pé dela (desenho dos componentes base, §4.5). Vence a regra
 // com escopo do AppToast (0,2,0) pela especificidade 0,2,1. O seletor inteiro fica no :global()
 @include up(lg) {
   :global(html:has(.admin-layout) .toast-region) {

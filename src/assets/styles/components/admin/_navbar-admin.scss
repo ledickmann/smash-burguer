@@ -1,6 +1,6 @@
 // Cabeçalho do painel (desenho do admin, §4.4 e §5.1): a faixa de 64 px em surface, sem borda. À
-// esquerda, o "Alternar menu" (só abaixo de lg) e a busca; à direita, os atalhos e o avatar, com 4 px
-// entre os alvos de 44. Os botões de ícone ficam com o BaseButton iconOnly de hoje até a etapa 10.
+// esquerda, o "Alternar menu" (só abaixo de lg) e a busca; à direita, os atalhos, com 4 px entre os alvos
+// de 44, e o "Voltar para a loja". Os botões de ícone ficam com o BaseButton iconOnly de hoje até a etapa 10.
 @use "../../base/breakpoints" as *;
 
 .navbar-admin {
@@ -36,5 +36,20 @@
 @include up(lg) {
   .navbar-admin .navbar-admin__toggle {
     display: none;
+  }
+}
+
+// Abaixo de md, o rótulo inteiro não deixaria lugar para a busca; o nome acessível é sempre o inteiro
+.navbar-admin__loja-inteiro {
+  display: none;
+}
+
+@include up(md) {
+  .navbar-admin__loja-curto {
+    display: none;
+  }
+
+  .navbar-admin__loja-inteiro {
+    display: inline;
   }
 }

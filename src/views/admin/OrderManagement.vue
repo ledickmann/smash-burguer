@@ -1,6 +1,26 @@
 <template>
   <section class="order-management">
-    <h1 ref="titleRef" class="admin-page__title order-management__title" tabindex="-1">Pedidos</h1>
+    <header class="admin-page__header">
+      <h1 ref="titleRef" class="admin-page__title" tabindex="-1">Pedidos</h1>
+      <BaseButton ref="refreshRef" variant="ghost" :loading="refreshing" @click="refresh">
+        {{ refreshing ? "Atualizando…" : "Atualizar" }}
+      </BaseButton>
+    </header>
+
+    <!-- A região existe antes da mensagem, para o leitor de tela a anunciar. Os exemplos não dependem do servidor -->
+    <div ref="noticeRef" class="order-management__aviso" role="status" aria-atomic="true">
+      <EmptyState
+        v-if="failed"
+        icon="circle-exclamation"
+        :title="LOAD_FAILURE"
+        text="Tente de novo em instantes."
+      >
+        <template #action>
+          <BaseButton :loading="refreshing" @click="retry">Tentar de novo</BaseButton>
+        </template>
+      </EmptyState>
+      <p v-else-if="!loaded" class="order-management__carregando">Carregando seus pedidos…</p>
+    </div>
 
     <FormGroup
       id="statusFilter"
@@ -20,7 +40,7 @@
 
     <ul v-if="filteredOrders.length" class="orders-list" role="list">
       <li v-for="order in filteredOrders" :key="order.id">
-        <AdminCard :title="`Pedido #${order.id}`">
+        <AdminCard :id="orderAnchor(order.id)" :title="titleOf(order)" tabindex="-1">
           <template #header-actions>
             <M3RotuloStatus :tom="OWNER_STATUS[order.status].tone">
               {{ OWNER_STATUS[order.status].label }}
@@ -28,22 +48,30 @@
           </template>
 
           <div class="order-info">
-            <div class="order-info__block">
-              <h3 class="order-info__title">Cliente</h3>
-              <p class="order-info__name">{{ order.customerName }}</p>
-              <p class="order-info__muted">{{ order.address }}</p>
-              <p class="order-info__muted tabular">{{ order.phone }}</p>
-            </div>
+            <p v-if="!order.own" class="order-info__muted">Pedido de exemplo</p>
 
             <div class="order-info__block">
               <h3 class="order-info__title">Itens</h3>
               <ul class="order-info__items" role="list">
-                <li v-for="item in order.items" :key="item.id" class="order-info__item">
-                  <span class="order-info__item-name"><span class="tabular">{{ item.quantity }}×</span> {{ item.name }}</span>
-                  <!-- O unitário, com "cada", como no diálogo: o card não calcula o total da linha -->
-                  <span class="order-info__item-price tabular">{{ formatPrice(item.price) }} cada</span>
+                <li v-for="(item, index) in order.items" :key="index">
+                  <div class="order-info__item">
+                    <span class="order-info__item-name"><span class="tabular">{{ item.quantity }}×</span> {{ item.name }}</span>
+                    <!-- O unitário, com "cada", como no diálogo: o card não calcula o total da linha -->
+                    <span class="order-info__item-price tabular">{{ formatPrice(item.unitPrice) }} cada</span>
+                  </div>
+                  <p v-for="detail in describeItem(item)" :key="detail" class="order-info__detalhe">{{ detail }}</p>
                 </li>
               </ul>
+            </div>
+
+            <div class="order-info__block">
+              <h3 class="order-info__title">Pagamento</h3>
+              <p class="order-info__muted">{{ paymentLabel(order.paymentMethod) }}</p>
+            </div>
+
+            <div class="order-info__block">
+              <h3 class="order-info__title">Entrega</h3>
+              <p class="order-info__muted">{{ ADDRESS }}</p>
             </div>
 
             <p class="order-info__total">
@@ -57,12 +85,16 @@
               <BaseButton
                 variant="secondary"
                 size="sm"
-                :disabled="order.status === LAST_STATUS"
+                :loading="order.saving"
+                :disabled="order.status === LAST_STATUS && !order.saving"
                 @click="updateStatus(order, $event)"
               >
-                Atualizar status
+                {{ order.saving ? "Atualizando…" : "Atualizar status" }}
               </BaseButton>
-              <BaseButton variant="ghost" size="sm" @click="viewDetails(order)">Detalhes</BaseButton>
+              <BaseButton v-if="order.own" variant="ghost" size="sm" :to="{ path: '/orders', query: { order: order.id } }">
+                Ver como cliente
+              </BaseButton>
+              <BaseButton variant="ghost" size="sm" @click="detailsId = order.id">Detalhes</BaseButton>
             </div>
           </template>
         </AdminCard>
@@ -78,7 +110,7 @@
       title="Nenhum pedido encontrado"
       text="Confira o texto da busca ou escolha outro status."
     />
-    <div role="status" aria-atomic="true">
+    <div class="order-management__vazio" role="status" aria-atomic="true">
       <EmptyState
         v-if="!query && !filteredOrders.length"
         icon="shopping-cart"
@@ -89,10 +121,10 @@
 
     <BaseDialog
       :open="Boolean(detailsOrder)"
-      :title="detailsOrder ? `Pedido #${detailsOrder.id}` : ''"
+      :title="detailsOrder ? titleOf(detailsOrder) : ''"
       title-id="pedido-detalhes-titulo"
       max-width="520px"
-      @close="detailsOrder = null"
+      @close="detailsId = null"
     >
       <div v-if="detailsOrder" class="order-details">
         <dl class="order-details__info">
@@ -104,26 +136,29 @@
               </M3RotuloStatus>
             </dd>
           </div>
-          <div>
+          <div v-if="detailsOrder.customerName">
             <dt>Cliente</dt>
             <dd>{{ detailsOrder.customerName }}</dd>
           </div>
           <div>
-            <dt>Endereço</dt>
-            <dd>{{ detailsOrder.address }}</dd>
+            <dt>Pagamento</dt>
+            <dd>{{ paymentLabel(detailsOrder.paymentMethod) }}</dd>
           </div>
           <div>
-            <dt>Telefone</dt>
-            <dd class="tabular">{{ detailsOrder.phone }}</dd>
+            <dt>Endereço</dt>
+            <dd>{{ ADDRESS }}</dd>
           </div>
         </dl>
 
         <h3 class="order-info__title">Itens</h3>
         <ul class="order-details__items" role="list">
-          <li v-for="item in detailsOrder.items" :key="item.id" class="order-details__item">
-            <span class="order-details__name"><span class="tabular">{{ item.quantity }}×</span> {{ item.name }}</span>
-            <span class="order-details__unit tabular">{{ formatPrice(item.price) }} cada</span>
-            <span class="order-details__line tabular">{{ formatPrice(item.price * item.quantity) }}</span>
+          <li v-for="(item, index) in detailsOrder.items" :key="index">
+            <div class="order-details__item">
+              <span class="order-details__name"><span class="tabular">{{ item.quantity }}×</span> {{ item.name }}</span>
+              <span class="order-details__unit tabular">{{ formatPrice(item.unitPrice) }} cada</span>
+              <span class="order-details__line tabular">{{ formatPrice(item.unitPrice * item.quantity) }}</span>
+            </div>
+            <p v-for="detail in describeItem(item)" :key="detail" class="order-info__detalhe">{{ detail }}</p>
           </li>
         </ul>
 
@@ -134,7 +169,7 @@
       </div>
       <template #footer>
         <div class="order-details__actions">
-          <BaseButton variant="secondary" @click="detailsOrder = null">Fechar</BaseButton>
+          <BaseButton variant="secondary" @click="detailsId = null">Fechar</BaseButton>
         </div>
       </template>
     </BaseDialog>
@@ -144,11 +179,14 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { formatPrice } from "@/utils/formatters";
+import { LOAD_FAILURE, orderAnchor, useOrdersScreen } from "@/composables/useOrdersScreen";
 import { useAdminOrdersStore } from "@/stores/adminOrders";
 import { useToastStore } from "@/stores/toast";
+import { describeItem, formatPrice } from "@/utils/formatters";
 import { ORDER_STATUSES, OWNER_STATUS } from "@/utils/orderStatus";
+import { paymentLabel } from "@/utils/paymentMethods";
 import { matchesSearch, searchQueryOf } from "@/utils/search";
+import { ENDERECO_EXEMPLO } from "@/utils/textosLoja";
 import AdminCard from "@/components/admin/AdminCard.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseDialog from "@/components/ui/BaseDialog.vue";
@@ -157,6 +195,7 @@ import FormGroup from "@/components/FormGroup.vue";
 import M3RotuloStatus from "@/components/ui/M3RotuloStatus.vue";
 
 const LAST_STATUS = ORDER_STATUSES.at(-1);
+const ADDRESS = ENDERECO_EXEMPLO.join(", ");
 
 const STATUS_FILTERS = [
   { value: "", label: "Todos" },
@@ -167,7 +206,10 @@ const ordersStore = useAdminOrdersStore();
 const toast = useToastStore();
 const route = useRoute();
 const router = useRouter();
+const { loaded, failed, refreshing, refreshRef, noticeRef, refresh, retry } = useOrdersScreen();
 const titleRef = ref(null);
+
+const titleOf = ({ customerName, id }) => `${customerName ? `Pedido de ${customerName}` : "Seu pedido"} #${id}`;
 
 // O filtro fica no endereço (?status=pending), para os contadores da barra abrirem a
 // tela já filtrada. Valor fora da lista vale como "Todos". A busca da barra (?q=) continua
@@ -176,7 +218,7 @@ const statusFilter = computed({
   set: (status) => router.replace({ query: { ...route.query, status: status || undefined } }),
 });
 
-// Busca pelo número do pedido, pelo cliente e pelos itens
+// Busca pelo título, que tem o cliente e o número, e pelos itens
 const query = computed(() => searchQueryOf(route.query.q));
 
 const filteredOrders = computed(() =>
@@ -184,9 +226,8 @@ const filteredOrders = computed(() =>
     (order) =>
       (!statusFilter.value || order.status === statusFilter.value) &&
       matchesSearch(
-        query.value.replace(/^#/, ""),
-        String(order.id),
-        order.customerName,
+        query.value,
+        titleOf(order),
         ...order.items.map((item) => item.name)
       )
   )
@@ -221,29 +262,46 @@ onBeforeUnmount(() => {
   document.removeEventListener("keydown", marcarTeclado, true);
 });
 
-// Leva o pedido ao próximo status; o aviso anuncia a mudança também para leitores de tela.
-// O botão sai da lista filtrada ou fica desabilitado em "Concluído": aí o foco vai para o título.
-// Se ele continua focado, a view o rola para fora de baixo do aviso (só pelo teclado). O jsdom não tem
-// scrollIntoView
-const updateStatus = async (order, event) => {
-  const button = event?.currentTarget;
-  const status = ordersStore.advanceStatus(order.id);
-  if (!status) return;
-  toast.show({ message: `Pedido #${order.id}: ${OWNER_STATUS[status].label}.` });
+// O botão que saiu da lista filtrada, ou ficou desabilitado em "Concluído", deixaria o foco cair
+const keepFocus = async (button) => {
   await nextTick();
-  if (button && (!button.isConnected || button.disabled)) {
-    titleRef.value?.focus();
-    return;
-  }
-  if (ultimaPorPonteiro) return;
-  document.activeElement?.scrollIntoView?.({ block: "nearest" });
+  const lost = !button.isConnected || button.disabled;
+  if (lost && [document.body, button].includes(document.activeElement)) titleRef.value?.focus();
 };
 
-// "Detalhes" abre o pedido num diálogo; ao fechar, o foco volta ao botão
-const detailsOrder = ref(null);
-const viewDetails = (order) => {
-  detailsOrder.value = order;
+const outcomeOf = (id, { result, status }) => {
+  if (result === "updated") return { message: `Pedido #${id}: ${OWNER_STATUS[status].label}.` };
+  if (result === "offline") {
+    return {
+      message: `Não conseguimos mudar o status do pedido #${id} agora. Tente de novo em instantes.`,
+      variant: "error",
+    };
+  }
+  const current = ordersStore.orders.find((order) => order.id === id);
+  return {
+    message: current
+      ? `O pedido #${id} já tinha mudado. Agora está em “${OWNER_STATUS[current.status].label}”.`
+      : `O pedido #${id} saiu da lista: cada pedido fica guardado por 7 dias.`,
+    variant: "info",
+  };
 };
+
+const updateStatus = async (order, event) => {
+  const button = event.currentTarget;
+  const change = ordersStore.advanceStatus(order.id);
+  await keepFocus(button);
+  const outcome = await change;
+  if (!outcome) return;
+
+  toast.show(outcomeOf(order.id, outcome));
+  await keepFocus(button);
+  // O aviso cobriria o botão focado. O jsdom não tem scrollIntoView
+  if (!ultimaPorPonteiro) document.activeElement?.scrollIntoView?.({ block: "nearest" });
+};
+
+// Só o número: aberto, o diálogo acompanha o andamento
+const detailsId = ref(null);
+const detailsOrder = computed(() => ordersStore.orders.find((order) => order.id === detailsId.value));
 </script>
 
 <style scoped lang="scss">

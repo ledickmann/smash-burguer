@@ -29,8 +29,11 @@
       </div>
 
       <div class="confirmation-page__acoes">
-        <BaseButton size="lg" to="/menu">Voltar ao cardápio</BaseButton>
+        <BaseButton size="lg" :to="{ path: '/admin/orders', query: { order: order.id } }">
+          Ver como o dono recebe
+        </BaseButton>
         <BaseButton variant="secondary" size="lg" to="/orders">Ver meus pedidos</BaseButton>
+        <BaseButton variant="ghost" size="lg" to="/menu">Voltar ao cardápio</BaseButton>
       </div>
     </div>
 

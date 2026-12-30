@@ -70,6 +70,7 @@ const envio = {
 
 let createOrder;
 let listOrders;
+let setOrderStatus;
 
 beforeEach(async () => {
   localStorage.clear();
@@ -90,7 +91,7 @@ beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.resetModules();
-  ({ createOrder, listOrders } = await import('@/services/ordersService'));
+  ({ createOrder, listOrders, setOrderStatus } = await import('@/services/ordersService'));
 });
 
 afterEach(() => {
@@ -663,5 +664,74 @@ describe('listOrders', () => {
     const segunda = listOrders();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(await segunda).toEqual({ result: 'offline' });
+  });
+});
+
+describe('setOrderStatus', () => {
+  const mudanca = { id: 1001, from: 'pending', to: 'preparing' };
+  const recusada = responde({ code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }, 400);
+  beforeEach(() => {
+    guardar(sessao('antigo'));
+    servidor[LISTAR] = responde([{ ...linha, status: 'preparing' }]);
+  });
+
+  it('grava só se o pedido ainda está no status da tela, e devolve o pedido como ficou', async () => {
+    expect(await setOrderStatus(mudanca)).toEqual({ result: 'updated', order: { ...pedido, status: 'preparing' } });
+
+    const [chamada] = chamadas(LISTAR);
+    expect(chamada[1].method).toBe('PATCH');
+    expect(corpoDe(chamada)).toEqual({ status: 'preparing' });
+    const { searchParams } = new URL(chamada[0]);
+    expect([searchParams.get('id'), searchParams.get('status')]).toEqual(['eq.1001', 'eq.pending']);
+    expect(tokenDe(chamada)).toBe('Bearer acesso-antigo');
+  });
+
+  it('nenhuma linha mudada não é sucesso: o pedido já mudou em outra aba, ou venceu', async () => {
+    servidor[LISTAR] = responde([]);
+
+    expect(await setOrderStatus(mudanca)).toEqual({ result: 'stale' });
+  });
+
+  it('sem visitante, não consulta o servidor nem cria um', async () => {
+    localStorage.clear();
+
+    expect(await setOrderStatus(mudanca)).toEqual({ result: 'stale' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('com o visitante já apagado, também não cria outro', async () => {
+    guardar(sessao('antigo', -60));
+    servidor[RENOVACAO] = recusada;
+
+    expect(await setOrderStatus(mudanca)).toEqual({ result: 'stale' });
+    expect(chamadas(LOGIN)).toHaveLength(0);
+    expect(chamadas(LISTAR)).toHaveLength(0);
+  });
+
+  it.each([
+    ['cai', semRede],
+    ['dá erro 500', responde({ message: 'erro' }, 500)],
+    ['recusa o status', responde({ code: '23514', message: 'check' }, 400)],
+  ])('quando o servidor %s, é offline', async (_, falha) => {
+    servidor[LISTAR] = falha;
+
+    expect(await setOrderStatus(mudanca)).toEqual({ result: 'offline' });
+  });
+
+  it('sem resposta em 10 s, é offline', async () => {
+    vi.useFakeTimers();
+    servidor[LISTAR] = semResposta;
+    const resultado = setOrderStatus(mudanca);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(await resultado).toEqual({ result: 'offline' });
+  });
+
+  it('com a sessão vencida para o servidor, renova e repete a mudança', async () => {
+    servidor[LISTAR] = vencida(responde([{ ...linha, status: 'preparing' }]));
+    servidor[RENOVACAO] = responde(sessao('renovado'));
+
+    expect((await setOrderStatus(mudanca)).result).toBe('updated');
+    expect(chamadas(LISTAR).map(tokenDe)).toEqual(['Bearer acesso-antigo', 'Bearer acesso-renovado']);
   });
 });

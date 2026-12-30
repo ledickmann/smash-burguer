@@ -1,12 +1,19 @@
 // Pedidos do painel (docs/direcoes/desenho/admin.md, §5.6): um filled card por pedido, em 1, 2 e 3
-// colunas, com o rótulo de status (M3RotuloStatus) no cabeçalho, os h3 "Cliente" e "Itens" em title-s,
+// colunas, com o rótulo de status (M3RotuloStatus) no cabeçalho, os h3 dos blocos em title-s,
 // um divisor só, acima do Total, e o diálogo "Detalhes" com a dl sem caixa alta.
 @use "../../base/breakpoints" as *;
 @use "../../base/m3" as *;
 @use "admin-page";
 
-.order-management__title {
+.order-management__aviso:not(:empty) {
   margin-bottom: var(--space-5);
+}
+
+.order-management__carregando {
+  @include tipo(body-l);
+
+  color: var(--m3-on-surface-variant);
+  letter-spacing: var(--m3-body-l-tracking);
 }
 
 // O li estica até a altura da linha, e o AdminCard o preenche: as ações alinham no pé
@@ -24,9 +31,11 @@
   }
 }
 
-// O "#1" do h2 "Pedido #1" (o título do AdminCard) tabular
+// O "#1050" do h2 (o título do AdminCard) tabular; o nome do cliente pode ter 40 letras sem espaço
 .orders-list :deep(.admin-card__title) {
+  min-width: 0;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .order-info {
@@ -53,14 +62,17 @@
   letter-spacing: var(--m3-label-l-tracking);
 }
 
-// Endereço e telefone em on-surface-variant (7,56 sobre o card); quebram em qualquer ponto
-.order-info__muted {
+.order-info__muted,
+.order-info__detalhe {
   color: var(--m3-on-surface-variant);
   overflow-wrap: anywhere;
 }
 
-.order-info__name {
-  overflow-wrap: anywhere;
+// Também no diálogo, em que o corpo é maior
+.order-info__detalhe {
+  @include tipo(body-m);
+
+  letter-spacing: var(--m3-body-m-tracking);
 }
 
 .order-info__items {
@@ -110,7 +122,6 @@
   white-space: nowrap;
 }
 
-// "Atualizar status" (tonal) e "Detalhes" (texto), nessa ordem, no início
 .order-actions {
   display: flex;
   flex-wrap: wrap;

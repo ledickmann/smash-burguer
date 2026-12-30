@@ -137,3 +137,7 @@
 .order-card__details[open] .order-card__summary {
   margin-bottom: var(--space-2);
 }
+
+.order-card__dono {
+  align-self: flex-start;
+}

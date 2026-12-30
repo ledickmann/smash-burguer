@@ -12,7 +12,7 @@
       <EmptyState
         v-if="failed"
         icon="circle-exclamation"
-        :title="FAILURE"
+        :title="LOAD_FAILURE"
         text="Tente de novo em instantes."
       >
         <template #action>
@@ -36,7 +36,7 @@
     <ul v-if="orders.length" class="orders-page__lista" role="list">
       <li v-for="order in orders" :key="order.id" class="order-card">
         <div class="order-card__head">
-          <p class="order-card__number">Pedido <span class="tabular">#{{ order.id }}</span></p>
+          <p :id="orderAnchor(order.id)" class="order-card__number" tabindex="-1">Pedido <span class="tabular">#{{ order.id }}</span></p>
           <p class="order-card__total tabular">{{ formatPrice(order.total) }}</p>
         </div>
         <div class="order-card__meta">
@@ -62,14 +62,22 @@
           </summary>
           <OrderSummary :items="order.items" variant="readonly" :show-title="false" />
         </details>
+        <BaseButton
+          class="order-card__dono"
+          variant="secondary"
+          :to="{ path: '/admin/orders', query: { order: order.id } }"
+          :aria-label="`Ver como o dono recebe o pedido #${order.id}`"
+        >
+          Ver como o dono recebe
+        </BaseButton>
       </li>
     </ul>
   </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { useAnnouncer } from "@/composables/useAnnouncer";
+import { computed } from "vue";
+import { LOAD_FAILURE, orderAnchor, useOrdersScreen } from "@/composables/useOrdersScreen";
 import { useOrdersStore } from "@/stores/orders";
 import { formatItemCount, formatPrice } from "@/utils/formatters";
 import { CUSTOMER_STATUS } from "@/utils/orderStatus";
@@ -78,50 +86,9 @@ import EmptyState from "@/components/ui/EmptyState.vue";
 import M3RotuloStatus from "@/components/ui/M3RotuloStatus.vue";
 import OrderSummary from "@/components/OrderSummary.vue";
 
-const FAILURE = "Não conseguimos carregar seus pedidos agora";
-
 const ordersStore = useOrdersStore();
-const { announce } = useAnnouncer();
-
 const orders = computed(() => ordersStore.orders);
-const loaded = ref(false);
-const failed = ref(false);
-const refreshing = ref(false);
-const refreshRef = ref(null);
-const noticeRef = ref(null);
-
-const load = async () => {
-  const ok = (await ordersStore.fetchOrders()) === "ok";
-  // O "Tentar de novo" sai com o aviso, e o foco iria junto: o "Atualizar" fica
-  if (failed.value && ok && noticeRef.value?.contains(document.activeElement)) refreshRef.value.focus();
-  failed.value = !ok;
-  loaded.value = true;
-};
-
-const refresh = async () => {
-  const alreadyFailed = failed.value;
-  refreshing.value = true;
-  await load();
-  refreshing.value = false;
-  if (!failed.value) announce("Pedidos atualizados.");
-  // O aviso continua igual na tela, e o leitor não o repetiria
-  else if (alreadyFailed) announce(FAILURE);
-};
-
-const retry = () => {
-  refreshRef.value.focus();
-  refresh();
-};
-
-const loadWhenVisible = () => {
-  if (document.visibilityState === "visible") load();
-};
-
-onMounted(() => {
-  load();
-  document.addEventListener("visibilitychange", loadWhenVisible);
-});
-onBeforeUnmount(() => document.removeEventListener("visibilitychange", loadWhenVisible));
+const { loaded, failed, refreshing, refreshRef, noticeRef, refresh, retry } = useOrdersScreen();
 
 const countItems = (order) => order.items.reduce((total, item) => total + item.quantity, 0);
 
