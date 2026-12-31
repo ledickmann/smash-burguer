@@ -60,11 +60,11 @@ corepack yarn@3.8.7 preview --port 4173 --strictPort   # http://localhost:4173/s
   - Para subir o Vite, mude a versão no `package.json`, rode o install e depois `corepack yarn@3.8.7 dedupe vite`.
   - Não use `up -R vite`: ele traz o Vite mais novo só para os testes. Se acontecer, `corepack yarn@3.8.7 set resolution "vite@npm:^6.0.0 || ^7.0.0 || ^8.0.0" npm:<versão do projeto>` desfaz.
 - **`resolutions`:** só pisos dentro da faixa que os pacotes pedem (o `rollup`). Forçar um major **mais antigo**, como o `tar` 6 que existia, bloqueia as correções de segurança.
-  - **Exceção (dez/2026):** o major corrigido, escopado no pai, para código que o projeto não executa: `js-beautify/glob` ^14 e `editorconfig/minimatch` ^11, os dois da CLI do `js-beautify`.
-  - Cada exceção sai quando o pai aceitar o major; ao tirar uma, rode `corepack yarn@3.8.7 up -R <pai>`:
-    - `js-beautify/glob`: quando `npm view js-beautify@latest dependencies.glob` pedir o `glob` 14 ou mais;
-    - `editorconfig/minimatch`: quando o `js-beautify` aceitar o `editorconfig` 4, que já pede o `minimatch` 11 (`npm view js-beautify@latest dependencies.editorconfig`); o `editorconfig` 3 não vai receber a correção.
-- **Advisories (27/12/2026):** o `lockfile-audit.py` e o `npm audit` não acham nada.
+  - **Exceção (dez/2026):** o major corrigido, escopado no pai, para código que o projeto não executa: `js-beautify/glob` ^15 e `editorconfig/minimatch` ^11, os dois da CLI do `js-beautify`.
+  - Cada exceção sai quando o pai aceitar o major. O `js-beautify` 2.1.0 já aceita os dois (pede o `glob` 15 e o `editorconfig` 4): a partir de 07/01/2027, quando ele passa de 7 dias, tire as duas do `package.json` e rode `corepack yarn@3.8.7 up -R js-beautify glob` e `corepack yarn@3.8.7 dedupe minimatch`.
+    - Suba o `glob` junto: o 15.0.10 embute um `minimatch` com o GHSA-p9q2-3w37-w9wr, que a auditoria não vê. O 15.0.20 já vem corrigido.
+    - Sem o `editorconfig` 3, o Dependabot volta a conseguir corrigir o `minimatch` dentro da 11.0.x.
+- **Advisories (30/12/2026):** o `lockfile-audit.py` e o `npm audit` não acham nada.
 - **Alertas do Dependabot:**
   - **O que ele não consegue:** ele corrige uma transitiva só quando a versão nova cabe na faixa de todos os pais.
     - Se um pai recusa, a execução falha com `security_update_not_possible`. Ele lê a faixa original do pai e ignora as `resolutions`.
