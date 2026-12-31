@@ -1,12 +1,11 @@
-/* global process, Buffer */
+/* global process */
 // §13.5 Teclado: só Tab, Shift+Tab, Enter, Espaço, setas e Esc (SPEC-material §13.5 e §13.3, item 6).
 // No Cardápio (etapa 6): o grupo de categorias com rádios nativos (uma parada no Tab, setas que marcam e
 // a volta do último ao primeiro), o foco não coberto pelo grupo grudado e pelo cabeçalho (1440, 390 e
 // 360) e o grupo numa linha em 360 px. No carrinho e no pagamento (etapa 7): as setas do pagamento em
 // 390 com a altura de KB_ALTURA (rode com 844, 830 e 800), o Shift+Tab sem forma marcada, o foco não
 // coberto no carrinho e no pagamento preenchido, e o "Remover" vizinho contra o aviso. Nos
-// componentes base (etapa 10): o foco preso nas confirmações e nos "Detalhes" (também a partir do
-// título), o seletor no limite, o "Fechar aviso" pelo teclado, o tempo do "Desfazer", três avisos e o
+// componentes base (etapa 10): o foco preso nos "Detalhes" (também a partir do título), o seletor no limite, o "Fechar aviso" pelo teclado, o tempo do "Desfazer", três avisos e o
 // CTA grudado do pagamento contra o aviso.
 import { chromium } from 'playwright';
 import { pedido, simularSupabase, visitante } from './supabase-simulado.mjs';
@@ -290,29 +289,21 @@ for (const w of [1440, 390]) {
     await gctx.close();
   }
 
-  // Admin
+  // Painel
   const actx = await browser.newContext({ viewport: { width: w, height: w === 390 ? 844 : 900 } });
-  await actx.addInitScript(() => { if (!sessionStorage.getItem('k')) { localStorage.clear(); localStorage.setItem('smash-burger:admin-session', JSON.stringify({ admin: { firstName: 'Admin', lastName: 'User', role: 'admin' }, isAuthenticated: true })); sessionStorage.setItem('k', '1'); } });
+  await simularSupabase(actx, PEDIDOS());
+  await seed(actx, PEDIU);
   const ap = await actx.newPage();
   await ap.goto(BASE + '#/admin/orders');
   await ap.waitForLoadState('networkidle');
-  await tabAll(ap, 'Admin (pedidos)', 30);
+  await tabAll(ap, 'Painel (pedidos)', 40);
   if (w === 390) {
     await ap.getByRole('button', { name: 'Alternar menu' }).focus();
     await ap.keyboard.press('Enter');
     await ap.waitForTimeout(300);
     await ap.keyboard.press('Escape');
-    check(await ap.evaluate(() => document.activeElement.getAttribute('aria-label')) === 'Alternar menu', 'gaveta do admin fecha com Esc e devolve o foco');
+    check(await ap.evaluate(() => document.activeElement.getAttribute('aria-label')) === 'Alternar menu', 'gaveta do painel fecha com Esc e devolve o foco');
   }
-  await ap.locator('.navbar-profile__avatar').focus();
-  await ap.keyboard.press('Enter');
-  await ap.waitForTimeout(200);
-  const menuOpen = await ap.evaluate(() => document.activeElement.getAttribute('role'));
-  await ap.keyboard.press('ArrowDown');
-  const second2 = await ap.evaluate(() => document.activeElement.textContent.trim());
-  await ap.keyboard.press('Escape');
-  const back2 = await ap.evaluate(() => document.activeElement.classList.contains('navbar-profile__avatar'));
-  check(menuOpen === 'menuitem' && second2 === 'Configurações' && back2, 'menu de perfil do admin: Enter abre, setas navegam, Esc fecha');
   await actx.close();
 }
 // Carrinho e pagamento (desenho do Carrinho, §4, §5.2, §5.7 e §9). O foco, com o anel, não cruza a
@@ -599,10 +590,8 @@ if (vez()) {
 }
 
 // Painel (desenho do admin, §4.5, §4.6 e §9): a gaveta modal pelo teclado em 390; o aviso no pé contra o
-// "Atualizar status", o "Novo produto" e o "Editar"; e, nas seis rotas, em 1440 e 390, o foco (com o
-// anel) nunca inteiro sob o cabeçalho grudado. A mutação desliga o scrollIntoView: o aviso cobre o botão
-const ADMIN_SESSAO = { 'smash-burger:admin-session': { admin: { firstName: 'Admin', lastName: 'User', role: 'admin' }, isAuthenticated: true } };
-const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+// "Atualizar status"; e, em 1440 e 390, o foco (com o anel) nunca inteiro sob o cabeçalho grudado. A mutação
+// desliga o scrollIntoView: o aviso cobre o botão
 const abrirPainel = async (p, hash, titulo) => { await openRoute(p, hash, titulo); await p.waitForTimeout(200); };
 const nomeFocado = (p) => p.evaluate(() => { const el = document.activeElement; return el === document.body ? 'BODY' : (el.getAttribute('aria-label') || el.textContent || el.id || el.tagName).trim().replace(/\s+/g, ' '); });
 // O elemento focado, com o anel, contra o cabeçalho grudado (inteiro sob ele) e contra os avisos (cruza)
@@ -643,35 +632,53 @@ async function focoNoPainel(p, label, max = 90) {
 for (const w of [1440, 390]) {
   if (!vez()) continue;
   const c = await browser.newContext({ viewport: { width: w, height: w === 390 ? ALTURA : 900 } });
-  await seed(c, ADMIN_SESSAO);
+  await simularSupabase(c, PEDIDOS());
+  await seed(c, PEDIU);
   const p = await c.newPage();
-  for (const [hash, titulo] of [['#/admin', 'Painel'], ['#/admin/products', 'Produtos'], ['#/admin/orders', 'Pedidos'], ['#/admin/reports', 'Relatórios'], ['#/admin/profile', 'Meu perfil'], ['#/admin/settings', 'Configurações']]) {
-    await abrirPainel(p, hash, titulo);
-    await focoNoPainel(p, `painel ${hash} em ${w}`);
-  }
+  await abrirPainel(p, '#/admin/orders', 'Pedidos');
+  await focoNoPainel(p, `painel em ${w}`);
+
+  // Ida e volta pelo teclado: o foco vai ao pedido, à vista e com o anel
+  await openRoute(p, '#/orders', 'Meus pedidos');
+  const chegada = () => p.evaluate(() => { const el = document.activeElement; const r = el.getBoundingClientRect(); const topo = document.querySelector('.admin-header, .m3-superior, header')?.getBoundingClientRect().bottom ?? 0; return { id: el.id, aVista: r.top >= topo && r.top < innerHeight - 64 }; });
+  await p.getByRole('link', { name: 'Ver como o dono recebe o pedido #1001' }).focus();
+  await p.keyboard.press('Enter');
+  await p.locator('#pedido-1001').waitFor();
+  await p.waitForTimeout(400);
+  let onde = await chegada();
+  let anel = await p.evaluate(ringOf);
+  check(onde.id === 'pedido-1001' && onde.aVista && anel.ok, `"Ver como o dono recebe" pelo teclado em ${w}: o foco chega ao card do pedido, com o anel`, JSON.stringify({ ...onde, anel: anel.outline }));
+  await p.keyboard.press('Tab');
+  check(await nomeFocado(p) === 'Atualizar status', `e o Tab seguinte cai no "Atualizar status" dele, em ${w}`, await nomeFocado(p));
+  await p.keyboard.press('Tab');
+  await p.keyboard.press('Enter');
+  await p.locator('.order-card').first().waitFor();
+  await p.waitForTimeout(400);
+  onde = await chegada();
+  anel = await p.evaluate(ringOf);
+  check(onde.id === 'pedido-1001' && onde.aVista && anel.ok, `"Ver como cliente" pelo teclado em ${w}: o foco chega ao mesmo pedido, com o anel`, JSON.stringify({ ...onde, anel: anel.outline }));
   await c.close();
 }
 if (vez()) {
   console.log(`=== painel: gaveta em 390×${ALTURA}`);
   const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
-  await seed(c, ADMIN_SESSAO);
   const p = await c.newPage();
   await abrirPainel(p, '#/admin/orders', 'Pedidos');
   await p.getByRole('button', { name: 'Alternar menu' }).focus();
   await p.keyboard.press('Enter');
   await p.waitForTimeout(300);
-  check(await nomeFocado(p) === 'Painel', 'gaveta aberta pelo teclado: o foco vai a "Painel"', await nomeFocado(p));
+  check(await nomeFocado(p) === 'Pedidos', 'gaveta aberta pelo teclado: o foco vai a "Pedidos"', await nomeFocado(p));
   await p.keyboard.press('Shift+Tab');
-  check(await nomeFocado(p) === 'Fechar', 'Shift+Tab a partir de "Painel" vai ao "Fechar"', await nomeFocado(p));
-  await p.locator('#admin-sidebar').getByRole('button', { name: 'Sair' }).focus();
+  check(await nomeFocado(p) === 'Fechar', 'Shift+Tab a partir de "Pedidos" vai ao "Fechar"', await nomeFocado(p));
+  await p.locator('#admin-sidebar').getByRole('link', { name: 'Voltar para a loja' }).focus();
   const fora = [];
   for (let i = 0; i < 8; i++) {
     await p.keyboard.press('Tab');
     const onde = await p.evaluate(() => ({ dentro: !!document.querySelector('#admin-sidebar')?.contains(document.activeElement), corpo: document.activeElement === document.body }));
     if (!onde.dentro && !onde.corpo) fora.push(await nomeFocado(p));
   }
-  check(fora.length === 0, 'com a gaveta aberta, o Tab a partir do "Sair" não cai no cabeçalho nem no main (inert)', fora.join(' | '));
-  await p.locator('#admin-sidebar').getByRole('link', { name: 'Painel' }).focus();
+  check(fora.length === 0, 'com a gaveta aberta, o Tab a partir do "Voltar para a loja" não cai no cabeçalho nem no main (inert)', fora.join(' | '));
+  await p.locator('#admin-sidebar').getByRole('link', { name: 'Pedidos' }).focus();
   await p.keyboard.press('Escape');
   await p.waitForTimeout(250);
   check(await nomeFocado(p) === 'Alternar menu', 'Esc fecha a gaveta e devolve o foco ao "Alternar menu"', await nomeFocado(p));
@@ -682,7 +689,6 @@ if (vez()) {
 async function atualizarPeloTeclado(semRolagem) {
   const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
   if (semRolagem) await c.addInitScript(() => { Element.prototype.scrollIntoView = () => {}; });
-  await seed(c, ADMIN_SESSAO);
   const p = await c.newPage();
   await abrirPainel(p, '#/admin/orders', 'Pedidos');
   const botao = p.getByRole('button', { name: 'Atualizar status' }).last();
@@ -707,7 +713,6 @@ if (vez()) {
 // Pelo ponteiro, a página não pula
 if (vez()) {
   const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
-  await seed(c, ADMIN_SESSAO);
   const p = await c.newPage();
   await abrirPainel(p, '#/admin/orders', 'Pedidos');
   const botao = p.getByRole('button', { name: 'Atualizar status' }).last();
@@ -720,85 +725,32 @@ if (vez()) {
   check(antes === depois, `painel em 390×${ALTURA}: pelo mouse, o "Atualizar status" não rola a página`, `${antes} → ${depois}`);
   await c.close();
 }
-// O "Novo produto" depois de criar, pelo teclado: o foco volta ao botão, fora do aviso (no pé)
-for (const [w, h] of [[1024, 768], [1440, 900]]) {
-  if (!vez()) continue;
-  const c = await browser.newContext({ viewport: { width: w, height: h } });
-  await seed(c, ADMIN_SESSAO);
-  const p = await c.newPage();
-  await abrirPainel(p, '#/admin/products', 'Produtos');
-  await p.getByRole('button', { name: 'Novo produto' }).focus();
-  await p.keyboard.press('Enter');
-  await p.waitForTimeout(400);
-  await p.fill('dialog[open] #name', 'Lanche de teste');
-  await p.fill('dialog[open] #price', '19,90');
-  await p.setInputFiles('dialog[open] input[type=file]', { name: 'lanche.png', mimeType: 'image/png', buffer: PNG_1PX });
-  await p.waitForTimeout(400);
-  await p.locator('dialog[open]').getByRole('button', { name: 'Salvar', exact: true }).focus();
-  await p.keyboard.press('Enter');
-  await p.locator('.toast-region .toast', { hasText: 'Produto criado.' }).waitFor({ timeout: 3000 }).catch(() => {});
-  await p.waitForTimeout(400);
-  const depois = await p.evaluate(sobOPainel);
-  check(depois.avisos === 1 && depois.nome.includes('Novo produto') && !depois.aviso, `painel em ${w}×${h}: depois de criar, o foco volta ao "Novo produto", fora do aviso`, JSON.stringify(depois));
-  await c.close();
-}
-// O "Editar" de um card perto do pé, em 390: o diálogo fecha, e o foco que volta não fica sob o aviso
+// "Atualizar" e "Tentar de novo" pelo teclado, com o servidor fora e de volta
 if (vez()) {
   const c = await browser.newContext({ viewport: { width: 390, height: ALTURA } });
-  await seed(c, ADMIN_SESSAO);
+  const servidor = await simularSupabase(c, PEDIDOS());
+  servidor.fora = true;
+  await seed(c, PEDIU);
   const p = await c.newPage();
-  await abrirPainel(p, '#/admin/products', 'Produtos');
-  const editar = p.getByRole('button', { name: 'Editar', exact: true }).nth(1);
-  await editar.evaluate((el) => { const r = el.getBoundingClientRect(); scrollBy(0, r.top - (innerHeight - 64)); });
-  await editar.evaluate((el) => el.focus({ preventScroll: true }));
-  await p.keyboard.press('Shift+Tab');
-  await p.keyboard.press('Tab');
+  await abrirPainel(p, '#/admin/orders', 'Pedidos');
+  await p.getByRole('button', { name: 'Tentar de novo' }).waitFor({ timeout: 12000 });
+  await p.getByRole('button', { name: 'Tentar de novo' }).focus();
+  servidor.fora = false;
   await p.keyboard.press('Enter');
-  await p.waitForTimeout(400);
-  await p.locator('dialog[open]').getByRole('button', { name: 'Salvar', exact: true }).focus();
-  await p.keyboard.press('Enter');
-  await p.locator('.toast-region .toast', { hasText: 'Produto atualizado.' }).waitFor({ timeout: 3000 }).catch(() => {});
-  await p.waitForTimeout(400);
-  const depois = await p.evaluate(sobOPainel);
-  check(depois.avisos === 1 && depois.nome.includes('Editar') && !depois.aviso, `painel em 390×${ALTURA}: depois de editar, o "Editar" focado não fica sob o aviso`, JSON.stringify(depois));
+  await p.locator('#pedido-1002').waitFor({ timeout: 12000 }).catch(() => {});
+  await p.waitForTimeout(300);
+  check(await nomeFocado(p) === 'Atualizar' && await p.locator('.orders-list > li').count() === 4, `painel em 390×${ALTURA}: "Tentar de novo" traz os pedidos, com o foco no "Atualizar"`, await nomeFocado(p));
   await c.close();
 }
 
 // Componentes base (desenho dos componentes base, §4.1, §4.3, §4.5, §5.4 e §9)
-// Foco preso nas confirmações: o foco abre no "Cancelar"; Tab e Shift+Tab não saem do <dialog>; a ordem
-// é "Cancelar" → ação → "Fechar" → "Cancelar"; o Esc devolve o foco ao botão de origem
 const dentroDoDialogo = () => !!document.querySelector('dialog[open]')?.contains(document.activeElement);
-async function confirmacaoPresa(p, label, origem, acao) {
-  await origem.evaluate((el) => { el.dataset.origem = '1'; el.focus(); });
-  await p.keyboard.press('Enter');
-  await p.waitForTimeout(500);
-  const papel = await p.evaluate(() => document.querySelector('dialog[open]')?.getAttribute('role'));
-  check(papel === 'alertdialog', `${label}: o diálogo é um alertdialog`, papel);
-  check(await nomeFocado(p) === 'Cancelar', `${label}: o foco abre no "Cancelar"`, await nomeFocado(p));
-  const ordem = [await nomeFocado(p)];
-  for (let i = 0; i < 3; i++) { await p.keyboard.press('Tab'); ordem.push(await nomeFocado(p)); }
-  check(ordem.join(' → ') === `Cancelar → ${acao} → Fechar → Cancelar`, `${label}: a ordem do Tab`, ordem.join(' → '));
-  const fora = [];
-  for (const tecla of ['Tab', 'Shift+Tab']) {
-    for (let i = 0; i < 12; i++) {
-      await p.keyboard.press(tecla);
-      if (!(await p.evaluate(dentroDoDialogo))) fora.push(`${tecla} ${await nomeFocado(p)}`);
-    }
-  }
-  check(fora.length === 0, `${label}: 12 Tabs e 12 Shift+Tabs sem sair do diálogo`, fora.join(' | '));
-  await p.keyboard.press('Escape');
-  await p.waitForTimeout(400);
-  check(await p.evaluate(() => document.activeElement?.dataset.origem === '1'), `${label}: o Esc devolve o foco ao botão de origem`, await nomeFocado(p));
-}
 for (const w of [1440, 390]) {
   if (!vez()) continue;
   const h = w === 390 ? ALTURA : 900;
-  console.log(`=== confirmações e diálogos em ${w}×${h}`);
+  console.log(`=== diálogo em ${w}×${h}`);
   const c = await browser.newContext({ viewport: { width: w, height: h } });
-  await seed(c, ADMIN_SESSAO);
   const p = await c.newPage();
-  await abrirPainel(p, '#/admin/products', 'Produtos');
-  await confirmacaoPresa(p, `"Excluir produto?" em ${w}`, p.getByRole('button', { name: 'Excluir', exact: true }).first(), 'Excluir produto');
 
   // "Detalhes" do pedido: o foco abre no título (sem controle no corpo); o Shift+Tab a partir dele vai ao
   // último focável (o "Fechar" do rodapé), e Tabs e Shift+Tabs alternados não saem

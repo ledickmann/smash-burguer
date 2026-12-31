@@ -25,7 +25,6 @@ const CART3 = { 'smash-burger:cart:v1': { items: linhas(LANCHE, { productId: 2, 
 // Quem já pediu: três pedidos, um em cada tom do rótulo de status
 const PEDIU = { ...visitante(), 'smash-burger:orders': { lastOrderId: 1003, pending: null } };
 const TRES = () => ({ pedidos: [pedido(1003, [LANCHE]), pedido(1002, [LANCHE], { status: 'delivery' }), pedido(1001, [LANCHE], { status: 'completed' })] });
-const ADMIN = { firstName: 'Admin', lastName: 'User', email: 'admin@example.com', password: 'Demo1234', role: 'admin' };
 
 // Cardápio (desenho do Cardápio, §9): as categorias são rádios nativos escondidos sob o rótulo (o force
 // clica no label e confere que o rádio ficou marcado), e cada estado confere o seletor estável dele antes
@@ -35,7 +34,7 @@ const exigir = async (p, seletor, estado) => { if (!(await p.locator(seletor).co
 const marcarPix = async (p) => { await p.locator('input[name="payment-method"][value="pix"]').check({ force: true }); await p.waitForTimeout(300); };
 const confirmar = async (p) => { await marcarPix(p); await p.getByRole('button', { name: /Confirmar pedido/ }).click(); };
 const comAviso = async (p, texto, estado) => { await p.locator('.toast', { hasText: texto }).waitFor({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(500); await exigir(p, `.toast:has-text("${texto}")`, estado); };
-const ADMIN_SESSAO = { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } };
+const avancar = (p, id) => p.locator(`#pedido-${id} .order-actions button`).first().click();
 const abrirModal = async (p, nome) => { await p.getByRole('button', { name: `Adicionar ${nome}`, exact: true }).click(); await p.waitForTimeout(600); };
 const SCENARIOS = {
   loja: [
@@ -138,61 +137,31 @@ const SCENARIOS = {
     { name: 'modal-observacao', hash: '#/menu', act: async (p) => { await abrirModal(p, 'Cheese Bacon'); await p.fill('dialog[open] #observacao', 'Bem passado, sem sal'); await exigir(p, 'dialog[open] #observacao', 'modal-observacao'); } },
     { name: '404', hash: '#/rota-inexistente' },
   ],
-  // Painel (desenho do admin, §9): cada estado confere o seletor estável dele antes do axe
+  // Painel de demonstração (só Pedidos abre): cada estado confere o seletor estável dele antes do axe
   admin: [
-    { name: 'admin-login', hash: '#/admin/login', act: async (p) => { await exigir(p, '.admin-login .auth-panel', 'admin-login'); } },
+    { name: 'painel-exemplos', hash: '#/admin/orders', full: true, act: async (p) => { await exigir(p, '.orders-list > li:nth-child(2):last-child', 'painel-exemplos'); } },
+    { name: 'painel-pedidos', hash: '#/admin/orders?order=1002', storage: PEDIU, servidor: TRES, full: true, act: async (p) => { await exigir(p, '.orders-list > li:nth-child(5) .m3-status', 'painel-pedidos'); await exigir(p, '#pedido-1003 a:has-text("Ver como cliente")', 'painel-pedidos'); } },
+    { name: 'painel-carregando', hash: '#/admin/orders', storage: PEDIU, servidor: () => ({ atraso: 60000 }), preso: true, act: async (p) => { await exigir(p, '.order-management__carregando', 'painel-carregando'); } },
+    { name: 'painel-atualizando', hash: '#/admin/orders', storage: PEDIU, servidor: TRES, act: async (p, servidor) => { servidor.atraso = 60000; await p.getByRole('button', { name: 'Atualizar', exact: true }).click(); await p.waitForTimeout(300); await exigir(p, '.admin-page__header .btn.is-loading', 'painel-atualizando'); } },
+    { name: 'painel-sem-resposta', hash: '#/admin/orders', storage: PEDIU, servidor: () => ({ fora: true }), full: true, act: async (p) => { await p.locator('.order-management__aviso .empty-state').waitFor({ timeout: 12000 }).catch(() => {}); await exigir(p, '.order-management__aviso button:has-text("Tentar de novo")', 'painel-sem-resposta'); await exigir(p, '.orders-list > li:nth-child(2)', 'painel-sem-resposta'); } },
+    { name: 'painel-filtro', hash: '#/admin/orders?status=pending', act: async (p) => { if ((await p.locator('#statusFilter').inputValue()) !== 'pending') throw new Error('painel-filtro: o filtro não ficou em pending'); } },
+    { name: 'painel-vazio', hash: '#/admin/orders?status=completed', act: async (p) => { await exigir(p, '.order-management__vazio .empty-state', 'painel-vazio'); } },
+    { name: 'painel-busca-vazia', hash: '#/admin/orders?q=zzz', act: async (p) => { await exigir(p, '.order-management > .empty-state', 'painel-busca-vazia'); } },
+    { name: 'painel-detalhes', hash: '#/admin/orders', storage: PEDIU, servidor: TRES, act: async (p) => { await p.getByRole('button', { name: 'Detalhes', exact: true }).first().click(); await p.waitForTimeout(500); await exigir(p, 'dialog[open] #pedido-detalhes-titulo', 'painel-detalhes'); } },
+    { name: 'painel-gravando', hash: '#/admin/orders', storage: PEDIU, servidor: TRES, act: async (p, servidor) => { servidor.atraso = 60000; await avancar(p, 1003); await p.waitForTimeout(300); await exigir(p, '#pedido-1003 .btn.is-loading', 'painel-gravando'); } },
+    { name: 'painel-gravado', hash: '#/admin/orders', storage: PEDIU, servidor: TRES, act: async (p) => { await avancar(p, 1003); await comAviso(p, 'Pedido #1003: Em preparo.', 'painel-gravado'); } },
+    { name: 'painel-nao-gravou', hash: '#/admin/orders', storage: PEDIU, servidor: TRES, act: async (p, servidor) => { servidor.fora = true; await avancar(p, 1003); await p.locator('.toast').waitFor({ timeout: 12000 }).catch(() => {}); await comAviso(p, 'Não conseguimos mudar o status', 'painel-nao-gravou'); } },
+    { name: 'painel-ja-mudou', hash: '#/admin/orders', storage: PEDIU, servidor: TRES, act: async (p, servidor) => { servidor.pedidos[0].status = 'completed'; await avancar(p, 1003); await comAviso(p, 'já tinha mudado', 'painel-ja-mudou'); await exigir(p, '#pedido-1003 button:disabled', 'painel-ja-mudou'); } },
     {
-      name: 'admin-login-erro', hash: '#/admin/login', storage: { admin: ADMIN }, act: async (p) => {
-        await p.fill('#email', ADMIN.email);
-        await p.fill('#password', 'errada1');
-        await p.getByRole('button', { name: 'Entrar', exact: true }).click();
-        await p.locator('.admin-login .auth-form__anuncio .auth-alert').waitFor({ timeout: 3000 }).catch(() => {});
-        await exigir(p, '.admin-login .auth-form__anuncio .auth-alert', 'admin-login-erro');
-      },
-    },
-    { name: 'admin', hash: '#/admin', storage: { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } }, act: async (p) => { await exigir(p, '.dashboard__kpis .admin-card--kpi', 'admin'); } },
-    { name: 'admin-produtos', hash: '#/admin/products', storage: { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } }, act: async (p) => { await exigir(p, '.products-list .m3-cartao-produto', 'admin-produtos'); } },
-    { name: 'admin-produtos-busca-vazia', hash: '#/admin/products?q=zzz', storage: { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } }, act: async (p) => { await exigir(p, '.product-management .empty-state', 'admin-produtos-busca-vazia'); } },
-    { name: 'admin-modal', hash: '#/admin/products', storage: { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } }, act: async (p) => { await p.getByRole('button', { name: 'Novo produto' }).click(); await p.waitForTimeout(500); await exigir(p, 'dialog[open] #produto-titulo', 'admin-modal'); } },
-    {
-      name: 'admin-modal-erro', hash: '#/admin/products', storage: { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } }, act: async (p) => {
-        await p.getByRole('button', { name: 'Novo produto' }).click();
-        await p.waitForTimeout(500);
-        await p.locator('dialog[open]').getByRole('button', { name: 'Salvar', exact: true }).click();
-        await p.waitForTimeout(300);
-        await exigir(p, '#name[aria-invalid="true"]', 'admin-modal-erro');
-        await exigir(p, '#image-erro', 'admin-modal-erro');
-      },
-    },
-    { name: 'admin-excluir', hash: '#/admin/products', storage: { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } }, act: async (p) => { await p.getByRole('button', { name: 'Excluir', exact: true }).first().click(); await p.waitForTimeout(500); await exigir(p, 'dialog[open][role="alertdialog"] #excluir-produto-titulo', 'admin-excluir'); } },
-    { name: 'admin-pedidos', hash: '#/admin/orders', storage: { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } }, full: true, act: async (p) => { await exigir(p, '.orders-list .m3-status', 'admin-pedidos'); } },
-    { name: 'admin-pedidos-filtro', hash: '#/admin/orders?status=pending', storage: { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } }, act: async (p) => { if ((await p.locator('#statusFilter').inputValue()) !== 'pending') throw new Error('admin-pedidos-filtro: o filtro não ficou em pending'); } },
-    { name: 'admin-detalhes', hash: '#/admin/orders', storage: { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } }, act: async (p) => { await p.getByRole('button', { name: 'Detalhes', exact: true }).first().click(); await p.waitForTimeout(500); await exigir(p, 'dialog[open] #pedido-detalhes-titulo', 'admin-detalhes'); } },
-    { name: 'admin-relatorios', hash: '#/admin/reports', storage: { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } }, act: async (p) => { await exigir(p, '.top-products', 'admin-relatorios'); } },
-    { name: 'admin-perfil', hash: '#/admin/profile', storage: { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } }, act: async (p) => { await exigir(p, '.admin-profile__info', 'admin-perfil'); } },
-    { name: 'admin-configuracoes', hash: '#/admin/settings', storage: { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } }, act: async (p) => { await p.getByRole('button', { name: 'Restaurar cardápio original' }).click(); await p.waitForTimeout(500); await exigir(p, 'dialog[open][role="alertdialog"] #restaurar-titulo', 'admin-configuracoes'); } },
-    { name: 'admin-aviso', hash: '#/admin/orders', storage: ADMIN_SESSAO, act: async (p) => { await p.getByRole('button', { name: 'Atualizar status' }).first().click(); await p.locator('.toast-region .toast', { hasText: 'Pedido #1' }).waitFor({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(500); await exigir(p, '.toast-region .toast:has-text("Pedido #1")', 'admin-aviso'); } },
-    { name: 'admin-pedidos-vazio', hash: '#/admin/orders?status=completed', storage: ADMIN_SESSAO, act: async (p) => { await exigir(p, '.order-management [role="status"] .empty-state', 'admin-pedidos-vazio'); } },
-    { name: 'admin-pedidos-busca-vazia', hash: '#/admin/orders?q=zzz', storage: ADMIN_SESSAO, act: async (p) => { await exigir(p, '.order-management .empty-state', 'admin-pedidos-busca-vazia'); } },
-    { name: 'admin-grafico', hash: '#/admin', storage: ADMIN_SESSAO, act: async (p) => { await exigir(p, '.empty-state', 'admin-grafico'); } },
-    {
-      name: 'admin-status-desabilitado', hash: '#/admin/orders', storage: ADMIN_SESSAO, act: async (p) => {
-        for (let i = 0; i < 3; i++) { await p.getByRole('button', { name: 'Atualizar status' }).first().click(); await p.waitForTimeout(150); }
-        await p.waitForTimeout(500);
-        await exigir(p, '.orders-list button:disabled', 'admin-status-desabilitado');
-      },
-    },
-    {
-      name: 'admin-gaveta', hash: '#/admin/orders', storage: { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } }, act: async (p) => {
+      name: 'painel-gaveta', hash: '#/admin/orders', act: async (p) => {
         // Só abaixo de lg: em 1440 a coluna é fixa, e o estado mede a moldura de novo
         if ((p.viewportSize()?.width ?? 1440) >= 1024) return;
         await p.getByRole('button', { name: 'Alternar menu' }).click();
         await p.waitForTimeout(400);
-        await exigir(p, '#admin-sidebar[role="dialog"]:visible', 'admin-gaveta');
-        await exigir(p, 'main[inert]', 'admin-gaveta');
+        await exigir(p, '#admin-sidebar[role="dialog"]:visible', 'painel-gaveta');
+        await exigir(p, 'main[inert]', 'painel-gaveta');
       },
     },
-    { name: 'admin-menu-perfil', hash: '#/admin/orders', storage: { 'smash-burger:admin-session': { admin: ADMIN, isAuthenticated: true } }, act: async (p) => { await p.locator('.navbar-profile__avatar').click(); await p.waitForTimeout(400); await exigir(p, '#menu-perfil-admin:visible', 'admin-menu-perfil'); } },
   ],
 };
 const list = (GROUP === 'todos' ? [...SCENARIOS.loja, ...SCENARIOS.admin] : SCENARIOS[GROUP]).filter((_, i) => i % PARTES === PARTE - 1);

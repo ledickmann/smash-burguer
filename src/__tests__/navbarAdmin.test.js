@@ -65,10 +65,10 @@ describe('atalhos do cabeçalho', () => {
 
 describe('busca do cabeçalho', () => {
   it('role="search", o rótulo escondido ligado ao campo e a lupa decorativa', () => {
-    wrapper = mount(SearchBar, { global: { stubs } });
+    wrapper = mount(SearchBar, { props: { label: 'Buscar pedidos' }, global: { stubs } });
     expect(wrapper.attributes('role')).toBe('search');
     expect(wrapper.find('label.visually-hidden').attributes('for')).toBe('busca-admin');
-    expect(wrapper.find('label').text()).toBe('Buscar produtos e pedidos');
+    expect(wrapper.find('label').text()).toBe('Buscar pedidos');
     const campo = wrapper.find('input#busca-admin');
     expect(campo.attributes('type')).toBe('search');
     expect(campo.attributes('placeholder')).toBe('Buscar…');
@@ -76,7 +76,7 @@ describe('busca do cabeçalho', () => {
   });
 
   it('emite search a cada digitação e submit no Enter', async () => {
-    wrapper = mount(SearchBar, { global: { stubs } });
+    wrapper = mount(SearchBar, { props: { label: 'Buscar pedidos' }, global: { stubs } });
     await wrapper.find('input').setValue('bacon');
     await wrapper.find('input').trigger('keydown', { key: 'Enter' });
     expect(wrapper.emitted('search').at(-1)).toEqual(['bacon']);

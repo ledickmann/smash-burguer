@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createApp, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import piniaPersist from 'pinia-plugin-persistedstate';
-import { createOrder, listOrders } from '@/services/ordersService';
+import { createOrder, listOrders, setOrderStatus } from '@/services/ordersService';
 import { useCartStore } from '@/stores/cart';
 import { useOrdersStore } from '@/stores/orders';
 
@@ -10,6 +10,7 @@ vi.mock('@/services/ordersService', async (original) => ({
   ...(await original()),
   createOrder: vi.fn(),
   listOrders: vi.fn(),
+  setOrderStatus: vi.fn(),
 }));
 
 const KEY = 'smash-burger:orders';
@@ -343,6 +344,87 @@ describe('fetchOrders', () => {
 
     expect(await busca).toBe('ok');
     expect(store.lastOrder).toEqual(pedido(1050));
+  });
+});
+
+describe('changeStatus', () => {
+  const lista = (...pedidos) => ({ result: 'ok', orders: pedidos });
+  const status = (store) => store.orders.map((order) => order.status);
+  let store;
+  beforeEach(async () => {
+    store = abrir();
+    listOrders.mockResolvedValue(lista(pedido(1051), pedido(1050)));
+    await store.fetchOrders();
+  });
+
+  it('manda o status da tela e o novo, e guarda o pedido que o servidor devolveu', async () => {
+    setOrderStatus.mockResolvedValue({ result: 'updated', order: pedido(1050, { status: 'preparing' }) });
+
+    expect(await store.changeStatus(1050, 'preparing')).toBe('updated');
+    expect(setOrderStatus).toHaveBeenCalledWith({ id: 1050, from: 'pending', to: 'preparing' });
+    expect(status(store)).toEqual(['pending', 'preparing']);
+    expect(store.saving).toEqual({});
+  });
+
+  it('enquanto o servidor não responde, o status novo fica em saving, e um segundo toque não manda nada', async () => {
+    let responder;
+    setOrderStatus.mockReturnValue(new Promise((resolve) => (responder = resolve)));
+    const mudanca = store.changeStatus(1050, 'preparing');
+
+    expect(store.saving).toEqual({ 1050: 'preparing' });
+    expect(status(store)).toEqual(['pending', 'pending']);
+    expect(await store.changeStatus(1050, 'delivery')).toBeNull();
+    expect(setOrderStatus).toHaveBeenCalledTimes(1);
+
+    responder({ result: 'updated', order: pedido(1050, { status: 'preparing' }) });
+    await mudanca;
+    expect(store.saving).toEqual({});
+  });
+
+  it.each(['offline', 'busy'])('%s: o status continua o de antes', async (result) => {
+    setOrderStatus.mockResolvedValue({ result });
+
+    expect(await store.changeStatus(1050, 'preparing')).toBe('offline');
+    expect(status(store)).toEqual(['pending', 'pending']);
+    expect(store.saving).toEqual({});
+  });
+
+  it('nenhuma linha mudada: busca de novo e mostra o que o servidor tem', async () => {
+    setOrderStatus.mockResolvedValue({ result: 'stale' });
+    listOrders.mockResolvedValue(lista(pedido(1051), pedido(1050, { status: 'delivery' })));
+
+    expect(await store.changeStatus(1050, 'preparing')).toBe('stale');
+    expect(status(store)).toEqual(['pending', 'delivery']);
+    expect(store.saving).toEqual({});
+  });
+
+  it('nenhuma linha mudada e a busca também falha: é offline', async () => {
+    setOrderStatus.mockResolvedValue({ result: 'stale' });
+    listOrders.mockResolvedValue({ result: 'offline' });
+
+    expect(await store.changeStatus(1050, 'preparing')).toBe('offline');
+    expect(store.saving).toEqual({});
+  });
+
+  it('a busca que começou antes da mudança e responde depois não traz o status velho de volta', async () => {
+    let responder;
+    listOrders.mockReturnValueOnce(new Promise((resolve) => (responder = resolve)));
+    const busca = store.fetchOrders();
+    setOrderStatus.mockResolvedValue({ result: 'updated', order: pedido(1050, { status: 'preparing' }) });
+    await store.changeStatus(1050, 'preparing');
+    listOrders.mockResolvedValue(lista(pedido(1051), pedido(1050, { status: 'preparing' })));
+    responder(lista(pedido(1051), pedido(1050)));
+
+    expect(await busca).toBe('ok');
+    expect(status(store)).toEqual(['pending', 'preparing']);
+  });
+
+  it('o que está sendo gravado não vai para o navegador', async () => {
+    setOrderStatus.mockReturnValue(new Promise(() => {}));
+    store.changeStatus(1050, 'preparing');
+    await nextTick();
+
+    expect(localStorage.getItem(KEY) ?? '').not.toContain('preparing');
   });
 });
 

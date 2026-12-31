@@ -123,20 +123,32 @@ export const createOrder = ({ requestId, items, paymentMethod, customerName, exp
     return data.order ? { ...data, order: toOrder(data.order) } : data;
   });
 
+// Devolve `null` sem consultar quando não há visitante: sem identificação, o servidor responderia com falta de
+// permissão, e pareceria fora do ar
+const asVisitor = async (query) => {
+  if (!hasVisitor()) return null;
+  const supabase = await withTimeout(getSupabase());
+  return withValidSession(
+    supabase,
+    async () => (await withTimeout(currentSession(supabase))) && withTimeout(query(supabase.from('orders'))),
+  );
+};
+
 export const listOrders = () =>
   guarded(async () => {
-    const empty = { result: 'ok', orders: [] };
-    if (!hasVisitor()) return empty;
-
-    const supabase = await withTimeout(getSupabase());
-    const response = await withValidSession(
-      supabase,
-      async () =>
-        (await withTimeout(currentSession(supabase))) &&
-        withTimeout(supabase.from('orders').select(ORDER_COLUMNS).order('id', { ascending: false })),
-    );
-    if (!response) return empty;
+    const response = await asVisitor((orders) => orders.select(ORDER_COLUMNS).order('id', { ascending: false }));
+    if (!response) return { result: 'ok', orders: [] };
 
     const { data, error } = response;
     return error ? { result: 'offline' } : { result: 'ok', orders: data.map(toOrder) };
+  });
+
+export const setOrderStatus = ({ id, from, to }) =>
+  guarded(async () => {
+    const response = await asVisitor((orders) =>
+      orders.update({ status: to }).eq('id', id).eq('status', from).select(ORDER_COLUMNS),
+    );
+    if (response?.error) return { result: 'offline' };
+    // Nenhuma linha não é erro para o servidor: o pedido já não estava em `from`, ou venceu
+    return response?.data.length ? { result: 'updated', order: toOrder(response.data[0]) } : { result: 'stale' };
   });

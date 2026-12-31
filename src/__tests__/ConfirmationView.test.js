@@ -1,6 +1,6 @@
 // Confirmação no M3 (docs/direcoes/desenho/carrinho-pagamento.md, §5.9 e §9): uma pilha de dois
 // segmentos (a faixa primary-container com o h1 e os dados do pedido numa dl, e o resumo somente
-// leitura) e as duas ações. O h1 recebe o foco ao montar. A linha antiga, com o número e a forma do pedido
+// leitura) e as três ações. O h1 recebe o foco ao montar. A linha antiga, com o número e a forma do pedido
 // separados por "·", virou a dl "Pedido" / "Forma de pagamento" (troca confirmada pelo usuário em
 // 22/11/2026).
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -63,7 +63,7 @@ async function montarConfirmacao({ orders = [PEDIDO] } = {}) {
 
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['/', '/confirmation', '/menu', '/orders'].map((path) => ({ path, component: Blank })),
+    routes: ['/', '/confirmation', '/menu', '/orders', '/admin/orders'].map((path) => ({ path, component: Blank })),
   });
   await router.push('/confirmation');
 
@@ -114,15 +114,17 @@ describe('ConfirmationView (Confirmação do Material 3)', () => {
     expect(resumo.findAll('.order-summary__detail').map((d) => d.text())).toEqual(['Sem tomate', '+1 bacon']);
   });
 
-  it('"Voltar ao cardápio" (filled) e "Ver meus pedidos" (tonal), fora da pilha', async () => {
+  it('"Ver como o dono recebe" (filled), aberto neste pedido, "Ver meus pedidos" (tonal) e "Voltar ao cardápio" (texto), fora da pilha', async () => {
     await montarConfirmacao();
     const links = wrapper.findAll('.confirmation-page__acoes a');
     expect(links.map((link) => [link.text(), link.attributes('href')])).toEqual([
-      ['Voltar ao cardápio', '/menu'],
+      ['Ver como o dono recebe', `/admin/orders?order=${PEDIDO.id}`],
       ['Ver meus pedidos', '/orders'],
+      ['Voltar ao cardápio', '/menu'],
     ]);
-    expect(links[0].classes()).toEqual(expect.arrayContaining(['m3-botao--filled', 'btn--lg']));
-    expect(links[1].classes()).toEqual(expect.arrayContaining(['m3-botao--tonal', 'btn--lg']));
+    ['m3-botao--filled', 'm3-botao--tonal', 'm3-botao--texto'].forEach((variante, i) => {
+      expect(links[i].classes()).toEqual(expect.arrayContaining([variante, 'btn--lg']));
+    });
     expect(wrapper.find('.confirmation-page__pilha .confirmation-page__acoes').exists()).toBe(false);
   });
 

@@ -106,13 +106,10 @@ for (const reduce of [false, true]) {
 }
 {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await seed(ctx, { 'smash-burger:admin-session': { admin: { firstName: 'Admin', lastName: 'User', role: 'admin' }, isAuthenticated: true } });
   const page = await ctx.newPage();
   await go(page, '#/admin');
-  const kpis = await page.evaluate(() => [...document.querySelectorAll('.kpi__value')].map((k) => k.textContent.trim()));
   const nav = await page.evaluate(() => [...document.querySelectorAll('.admin-sidebar__item')].map((a) => a.textContent.trim()));
-  check(kpis[0] === 'R$ 12.450,00' && kpis[2] === 'R$ 38,42', 'KPIs em reais via formatPrice', kpis.join(' | '));
-  check(nav[0] === 'Painel' && !nav.includes('Dashboard'), 'sidebar: "Painel" no lugar de "Dashboard"', nav.join(' | '));
+  check(page.url().endsWith('#/admin/orders') && nav.join() === 'Pedidos,Voltar para a loja', 'o painel abre sem login, só com a tela Pedidos', nav.join(' | '));
   const toggle = await page.getByRole('button', { name: 'Alternar menu' }).isVisible();
   const side = await page.evaluate(() => getComputedStyle(document.querySelector('.admin-sidebar')).display);
   check(!toggle && side !== 'none', '1440: sidebar fixa, sem botão de esconder', `toggle=${toggle} sidebar=${side}`);

@@ -62,6 +62,15 @@ export async function simularSupabase(alvo, { pedidos = [], atraso = 0 } = {}) {
     return { result: 'created', order: novo };
   };
 
+  // Como o PATCH do servidor: só muda o pedido que ainda está no status da tela, e nenhuma linha não é erro
+  const mudarStatus = (busca, { status }) => {
+    const [id, atual] = ['id', 'status'].map((coluna) => busca.get(coluna)?.replace('eq.', ''));
+    const alvo = servidor.pedidos.find((p) => String(p.id) === id && p.status === atual);
+    if (!alvo) return [];
+    alvo.status = status;
+    return [alvo];
+  };
+
   const recusa = (pathname, antiga) => {
     if (servidor.apagado && pathname === '/auth/v1/token') return [400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }];
     if (!antiga) return null;
@@ -72,7 +81,9 @@ export async function simularSupabase(alvo, { pedidos = [], atraso = 0 } = {}) {
 
   await alvo.route('https://*.supabase.co/**', async (rota) => {
     const requisicao = rota.request();
-    const { pathname } = new URL(requisicao.url());
+    const { pathname, searchParams } = new URL(requisicao.url());
+    // O navegador pergunta antes de um PATCH de outra origem
+    if (requisicao.method() === 'OPTIONS') return rota.continue();
     servidor.chamadas.push(pathname);
     if (servidor.fora || (servidor.semRenovacao && pathname === '/auth/v1/token')) return rota.abort();
     // Sem o unref, um atraso longo seguraria o processo depois do fim do roteiro
@@ -82,7 +93,9 @@ export async function simularSupabase(alvo, { pedidos = [], atraso = 0 } = {}) {
     if (recusada) return rota.fulfill({ status: recusada[0], json: recusada[1], headers }).catch(() => {});
     let json = sessao({ '/auth/v1/token': 'renovado', '/auth/v1/signup': 'novo' }[pathname]);
     if (pathname === '/rest/v1/rpc/place_order') json = pedir(requisicao.postDataJSON());
-    else if (pathname === '/rest/v1/orders') json = servidor.pedidos;
+    else if (pathname === '/rest/v1/orders') {
+      json = requisicao.method() === 'PATCH' ? mudarStatus(searchParams, requisicao.postDataJSON()) : servidor.pedidos;
+    }
     // A página pode ter fechado durante o atraso
     return rota.fulfill({ json, headers }).catch(() => {});
   });

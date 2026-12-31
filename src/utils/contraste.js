@@ -129,7 +129,7 @@ export const PARES_OUTRAS_TELAS = [
   { frente: "m3-error", fundo: "m3-error-container", minimo: 4.5, onde: "ícone do banner de erro do login, do cadastro e do diálogo de exclusão da conta" },
   { frente: "m3-sucesso", fundo: "m3-sucesso-container", minimo: 4.5, onde: "rótulo de status (M3RotuloStatus) Concluído" },
   { frente: "m3-aviso", fundo: "m3-aviso-container", minimo: 4.5, onde: "rótulo de status (M3RotuloStatus) Pendente; texto e ícone do aviso de demonstração no pagamento e do aviso de conta salva" },
-  { frente: "m3-info", fundo: "m3-info-container", minimo: 4.5, onde: "rótulo de status (M3RotuloStatus) Em preparo, A caminho e Recebido (em Meus pedidos)" },
+  { frente: "m3-info", fundo: "m3-info-container", minimo: 4.5, onde: "rótulo de status (M3RotuloStatus) Em preparo, A caminho e Recebido (em Meus pedidos); texto e ícone da faixa do lado do dono no painel" },
   { frente: "m3-inverse-on-surface", fundo: "m3-inverse-surface", minimo: 4.5, onde: "aviso (toast): texto, ícone de erro e Fechar aviso; anel interno dos botões do aviso" },
 ];
 

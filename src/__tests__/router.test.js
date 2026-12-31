@@ -4,6 +4,7 @@ import router from '../router';
 import { useCartStore } from '../stores/cart';
 import { useOrdersStore } from '../stores/orders';
 import { useToastStore } from '../stores/toast';
+import { OPEN_SCREENS } from '../utils/painelDemo';
 
 describe('guards do roteador', () => {
   beforeEach(async () => {
@@ -65,20 +66,30 @@ describe('guards do roteador', () => {
     search.remove();
   });
 
-  it('o painel inteiro exige admin pelo registro pai, e não pelo meta de cada filha', async () => {
-    // O `meta` do pai vale para as filhas: uma rota nova do painel já nasce protegida
-    const parent = router.getRoutes().find((route) => route.path === '/admin' && route.children.length);
-    expect(parent.meta.requiresAdmin).toBe(true);
+  it('o painel abre em Pedidos, sem login', async () => {
+    await router.push('/admin/orders?order=1050');
 
-    const panel = parent.children.map((child) => router.resolve({ name: child.name }).path);
-    expect(panel).toEqual(['/admin', '/admin/products', '/admin/orders', '/admin/reports', '/admin/profile', '/admin/settings']);
+    expect(router.currentRoute.value.fullPath).toBe('/admin/orders?order=1050');
+    expect(document.title).toBe('Pedidos · Smash Burger');
+  });
 
-    // Sem sessão do painel, cada rota leva ao login do admin
-    for (const path of panel) {
-      expect(router.resolve(path).meta.requiresAdmin).toBe(true);
-      await router.push(path);
-      expect(router.currentRoute.value.path).toBe('/admin/login');
-    }
+  it.each([
+    '/admin',
+    '/admin/login',
+    '/admin/products?q=bacon',
+    '/admin/reports',
+    '/admin/profile',
+    '/admin/settings#dados',
+  ])('%s, que não abre na demonstração, leva a Pedidos, sem a query nem a âncora', async (fechada) => {
+    await router.push(fechada);
+
+    expect(router.currentRoute.value.fullPath).toBe('/admin/orders');
+  });
+
+  it('as telas que abrem são as da lista do painelDemo.js, que a sidebar e a busca também usam', () => {
+    const painel = router.getRoutes().filter((route) => route.path.startsWith('/admin/') && route.components);
+
+    expect(painel.map(({ path, meta }) => [path, meta.title])).toEqual(OPEN_SCREENS.map(({ path, title }) => [path, title]));
   });
 
   it('a página de testes /playground não existe mais e cai no 404', async () => {

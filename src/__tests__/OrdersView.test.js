@@ -60,12 +60,12 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-async function montar() {
+async function montar(endereco = '/orders') {
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['/orders', '/menu'].map((path) => ({ path, component: Blank })),
+    routes: ['/orders', '/menu', '/admin/orders'].map((path) => ({ path, component: Blank })),
   });
-  await router.push('/orders');
+  await router.push(endereco);
   wrapper = mount(OrdersView, { attachTo: document.body, global: { plugins: [pinia, router], stubs: { 'font-awesome-icon': ICONE } } });
   await flushPromises();
 }
@@ -276,5 +276,77 @@ describe('OrdersView (Meus pedidos)', () => {
 
     expect(itens()).toHaveLength(1);
     expect(regiao().text()).toBe('');
+  });
+
+  it('cada pedido leva ao painel, aberto naquele pedido', async () => {
+    listOrders.mockResolvedValue({ result: 'ok', orders: [pedido(1051), pedido(1050)] });
+    await montar();
+
+    const links = itens().map((li) => li.find('a'));
+    expect(links.map((a) => a.text())).toEqual(['Ver como o dono recebe', 'Ver como o dono recebe']);
+    expect(links.map((a) => a.attributes('href'))).toEqual(['/admin/orders?order=1051', '/admin/orders?order=1050']);
+    // O mesmo texto em cada cartão: o nome diz de qual pedido é
+    expect(links[1].attributes('aria-label')).toBe('Ver como o dono recebe o pedido #1050');
+  });
+});
+
+describe('OrdersView aberta num pedido (?order=)', () => {
+  const rolar = vi.fn();
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = rolar;
+  });
+  afterEach(() => {
+    delete Element.prototype.scrollIntoView;
+  });
+  const depoisDoRoteador = () => new Promise((resolve) => setTimeout(resolve));
+  const numero = (i) => itens()[i].find('.order-card__number').element;
+
+  it('leva o foco e a rolagem ao pedido, uma vez só', async () => {
+    listOrders.mockResolvedValue({ result: 'ok', orders: [pedido(1051), pedido(1050)] });
+    await montar('/orders?order=1050');
+    await depoisDoRoteador();
+
+    expect(document.activeElement).toBe(numero(1));
+    expect(rolar.mock.contexts).toEqual([itens()[1].element]);
+    expect(rolar).toHaveBeenCalledWith({ block: 'nearest' });
+
+    document.activeElement.blur();
+    await voltarParaAba('visible');
+    await depoisDoRoteador();
+    expect(document.activeElement).toBe(document.body);
+    expect(rolar).toHaveBeenCalledTimes(1);
+  });
+
+  it('com a lista já na store, não espera a busca', async () => {
+    listOrders.mockReturnValue(new Promise(() => {}));
+    useOrdersStore().orders = [pedido(1050)];
+    await montar('/orders?order=1050');
+    await depoisDoRoteador();
+
+    expect(document.activeElement).toBe(numero(0));
+    expect(rolar).toHaveBeenCalledTimes(1);
+  });
+
+  it('não tira o foco de quem já está em outro lugar da página', async () => {
+    let responder;
+    listOrders.mockReturnValue(new Promise((resolve) => (responder = resolve)));
+    await montar('/orders?order=1050');
+    atualizar().element.focus();
+
+    responder({ result: 'ok', orders: [pedido(1050)] });
+    await flushPromises();
+    await depoisDoRoteador();
+
+    expect(document.activeElement).toBe(atualizar().element);
+    expect(rolar).not.toHaveBeenCalled();
+  });
+
+  it.each(['/orders', '/orders?order=9999', '/orders?order='])('em %s, o foco fica onde está', async (endereco) => {
+    listOrders.mockResolvedValue({ result: 'ok', orders: [pedido(1050)] });
+    await montar(endereco);
+    await depoisDoRoteador();
+
+    expect(document.activeElement).toBe(document.body);
+    expect(rolar).not.toHaveBeenCalled();
   });
 });

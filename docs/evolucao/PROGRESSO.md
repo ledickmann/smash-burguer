@@ -5,8 +5,9 @@ A memória de uma sessão para a outra. O plano é o [PLAN.md](./PLAN.md); o for
 | Fase | Situação | Branch |
 |---|---|---|
 | 1. Etapas 11 e 12 do visual | **pronta** e publicada em 27/12/2026 (PRs #68 e #69), junto com as correções de dependências (#70 e #71) | `claude/fase-1-limpeza-visual` |
-| 2a. Pedir sem conta | **etapas a e b prontas**. Na etapa c, falta só conferir a primeira limpeza depois da quinta migração | `claude/fase-2a-pedido-sem-conta` |
-| 2b em diante | não começou | — |
+| 2a. Pedir sem conta | **pronta**, na `develop` desde 30/12/2026 (PR #73). Só vai para a `main` junto com a 2b | `claude/fase-2a-pedido-sem-conta` |
+| 2b. O lado do dono | **pronta** em 30/12/2026, à espera do PR para a `develop`. Vai para a `main` junto com a 2a | `claude/fase-2b-painel-demonstracao` |
+| 3 em diante | não começou | — |
 
 ## Fase 1: etapas 11 e 12 do visual (27/12/2026)
 
@@ -206,7 +207,7 @@ Cada correção tem teste que falhou antes dela, em `orders.test.js` e `PaymentV
 | Item | Resultado | Prova |
 |---|---|---|
 | Pedido com 7 dias e 1 minuto some, e com 6 dias e 23 horas fica; visitante com pedido no prazo nunca é apagado, nem usuário que não é anônimo | **passou** | `supabase/tests/04_limpeza.sql`, com a quinta migração: 28 de 28 no Postgres 16.16, no 17.12 e no projeto real, dentro de `begin … rollback`. Inclui 7 dias exatos (some) e 1 segundo antes (fica) |
-| A tarefa está agendada no projeto real, rodou uma vez sem erro, e nenhum visitante consegue chamá-la | **falta conferir a execução depois da quinta migração**, aplicada às 22:23 UTC de 30/12 | Com a quarta, `cron.job`: `limpa-demonstracao`, `17 * * * *`, ativa. `cron.job_run_details`: 16:17:00 UTC, `succeeded`, 39 ms. Levou só o pedido 1042, com o visitante e a sessão dele, que a sessão tinha criado e envelhecido para isto; os outros 45 ficaram. `anon` e visitante recebem `42501` na função e em todo o esquema `cron` |
+| A tarefa está agendada no projeto real, rodou uma vez sem erro, e nenhum visitante consegue chamá-la | **passou** | Com a quinta migração, aplicada às 22:23 UTC de 30/12: a primeira execução, a das 23:17:00 UTC, saiu `succeeded` em `cron.job_run_details`, em 28 ms. Nas 80 do histórico, 0 sem sucesso. Com a quarta, `cron.job`: `limpa-demonstracao`, `17 * * * *`, ativa. `cron.job_run_details`: 16:17:00 UTC, `succeeded`, 39 ms. Levou só o pedido 1042, com o visitante e a sessão dele, que a sessão tinha criado e envelhecido para isto; os outros 45 ficaram. `anon` e visitante recebem `42501` na função e em todo o esquema `cron` |
 | Com o Supabase bloqueado, a loja funciona, o carrinho não se perde, e o "Tentar de novo" funciona quando ele volta | **passou** | `node cena.mjs`, no servidor real, em `59cc100` e com a quinta migração: 36 de 36, `CENA OK`. Passo 5: pedidos 1066 e 1067, feitos pelo "Tentar de novo". `flow.mjs`, com o servidor simulado: 0 falhas |
 | Quem sai da tela durante o envio recebe o aviso, sem mudar de página e sem pedido em dobro | **passou** | `flow.mjs`, em `59cc100`: "Seu pedido foi recebido." na Home, 1 pedido no servidor. `PaymentView.test.js`: 7 casos de saída |
 | O script do vigia, rodado à mão, passa com o servidor no ar e falha com o endereço errado | **passou** | `node scripts/vigia-servidor.mjs`: "Servidor no ar: 11 produtos e 12 adicionais, com os nomes e os preços do site.", código 0, também no Node 22. Com um endereço errado: `::error::Sem os produtos depois de 3 tentativas: ENOTFOUND.`, código 1. Repetido em 30/12 |
@@ -297,7 +298,7 @@ Cada correção tem teste que falhou antes dela. Na última rodada, 0 visitantes
 
 #### Pendente
 
-- **Quinta migração (`limpeza_sem_espera`):** aplicada em 30/12/2026, às 22:23 UTC. Falta conferir a primeira execução depois dela, a das 23:17 UTC, em `cron.job_run_details`: tem de estar `succeeded`. O histórico guarda 7 dias.
+- **Quinta migração (`limpeza_sem_espera`), conferida em 30/12/2026, às 23:18 UTC, só com leitura:** a primeira execução depois dela foi `succeeded`. Continuam os 67 pedidos e os 35 visitantes, nenhum vencido nem na regra.
 - **Limitação conhecida, a biblioteca apaga a sessão nova:** a limpeza já levou o visitante, a pessoa tem duas abas, faz um pedido numa delas, e o relógio pula 2 h nos segundos antes de a outra receber a recusa. O pedido continua no servidor, mas ela deixa de vê-lo. As três coisas precisam coincidir.
 - **Troca de e-mail do visitante:** ver a conferência do banco, acima. Precisa estar resolvida antes de o projeto ter um serviço de e-mail próprio.
 - **Duas abas abertas antes do envio, com o mesmo carrinho:** confirmar nas duas cria dois pedidos. Já era assim na etapa b, e o plano não trata do caso. A aba aberta durante o envio não duplica.
@@ -305,3 +306,86 @@ Cada correção tem teste que falhou antes dela. Na última rodada, 0 visitantes
 - **Só depois de publicar (seção 4 do plano):** rodar o vigia em Actions e reativar a tarefa uma vez, para o aviso de falha chegar a quem a reativou. Até lá, o selo do README aparece sem resultado, e o projeto pode pausar por falta de uso.
 - **A partir de 03/01/2027:** os primeiros pedidos de verdade vencem. Confira se saíram.
 - **Dados de teste no servidor:** os pedidos 1040 a 1069 são desta etapa, com nomes fictícios.
+
+## Fase 2b: o lado do dono (30/12/2026)
+
+### Pronto quando
+
+| Item | Resultado | Prova | Commit |
+|---|---|---|---|
+| A cena da seção 1 roda inteira em 390 px e em 1440 px, com um toque em cada sentido | **passou** | `node cena.mjs`, no servidor real, com o código final: 56 de 56, `CENA OK` (pedidos 1084 a 1087). Um toque em "Ver como o dono recebe" abre o painel no pedido; um toque em "Ver como cliente" volta a ele, já em "Em preparo". Outro agente fez a mesma cena até "Concluído", no WebKit em 390 px, também no servidor real | `869487a` |
+
+### A sessão testou
+
+| Item | Resultado |
+|---|---|
+| Pendência da 2a, antes de escrever código | a limpeza rodou sem erro depois da quinta migração (ver "Pendente" da etapa c) |
+| Dois visitantes que não se veem | `cena.mjs`, passo 4, nos dois lados: nenhum vê o pedido do outro, nem um navegador limpo com o número gravado à mão. `prova-visitantes.mjs`: 27 de 27 |
+| Painel aberto direto, por quem nunca pediu | só os dois exemplos, nenhum erro e 0 chamadas ao servidor (`check-admin.mjs`) |
+| Mudar total, dono ou status inválido | recusado no servidor real: `42501` nas outras colunas, também junto com o status, e `23514` no status inventado |
+| Mudar o status do pedido alheio | zero linhas, igual a um número que não existe; o pedido do outro fica como estava |
+| Pedido já alterado em outra aba | `cena.mjs` e `check-admin.mjs`: a aba velha não pula etapa, mostra o status de lá e avisa |
+| Sexta migração (`20261230232029_mudanca_de_status.sql`) | aplicada depois da trava da seção 3.6; mesmo md5 do arquivo (`f91b2cb6…`). `get_advisors`: só os avisos já aceitos |
+| Testes do banco | 190 de 190 (49, 66, 14, 28 e 33) no Postgres 16.16 e no 17.12. No projeto real, em `begin … rollback`: `01_acesso.sql` (49) e `05_status.sql` (33). O 02, o 03 e o 04 não foram repetidos no real: a migração não toca no que eles testam |
+| Build, lint e testes | build sem avisos; `npx eslint .` com 0 erros; 1164 testes em 88 arquivos |
+| axe | `axe-scan.mjs`, com e sem movimento reduzido, em 1440 e 390 px: 55 telas e estados (41 da loja, 14 do painel), 220 medições, 0 violações e 0 erros de CSP |
+| Teclado | `keyboard.mjs` com `KB_ALTURA` 844, 830 e 800: 162 em cada, 0 falhas |
+| Outros roteiros | `flow` 72 em 390 e 71 em 1440; `check-admin` 70; `lacunas` 16; `micro-final` 35; `perf` 15; `tokens-contrast` 99 pares; `video-tour` até o fim nos dois formatos. 0 falhas |
+| Buscas da §13.2 e `dist/` | as 14 buscas dão zero; o `dist/` não tem nada das direções visuais nem do admin de teste |
+
+### Conferências que saíram dos roteiros
+
+Saíram porque a tela não tem mais rota, e não porque falharam. Estão no histórico, em `0faaa05`, e voltam com a tela que cada uma confere.
+
+- **Login do painel, Meu perfil e o menu do avatar:** não voltam; as telas saem do código na fase 6.
+- **Painel, Produtos, Relatórios e Configurações,** com o formulário de produto e o "Excluir produto?": fases 4 e 5. Até lá, nenhum roteiro abre no navegador um diálogo de confirmação de exclusão (`alertdialog`); os testes unitários dele continuam.
+
+### Decisões
+
+O que mudou em relação ao plano ou não estava nele.
+
+- **É a sexta migração, e não a terceira:** a 2a precisou de cinco.
+- **O `01_acesso.sql` perdeu um teste,** o que dizia que o visitante ainda não muda o status. O `05_status.sql` o substitui.
+- **O pedido vai no endereço (`?order=`),** nos dois sentidos: a tela abre com o pedido à vista e o foco nele, e recarregar mantém. Número que não é do visitante não faz nada.
+- **O status muda no toque, e o aviso só sai quando o servidor confirma.** Enquanto grava, o botão mostra "Atualizando…" e não aceita outro toque. O que não foi confirmado não entra na lista nem no navegador.
+- **Um aviso por pedido:** a mudança seguinte troca o aviso anterior, inclusive o de erro, que não expira.
+- **"Ver como o dono recebe" é o botão principal da confirmação;** "Ver meus pedidos" passou a secundário, e "Voltar ao cardápio", a botão de texto.
+- **"Pedido de exemplo"** escrito nos dois exemplos, para ninguém achar que são pedidos de outra pessoa.
+- **Abaixo de 768 px, o botão do cabeçalho mostra "Loja",** para caber ao lado da busca. O nome para leitores de tela é "Voltar para a loja".
+- **As telas fechadas continuam no roteador,** atrás da lista do `painelDemo.js`: abrir uma é acrescentá-la ali.
+- **"Atualizar" e "Tentar de novo" também no painel,** iguais aos de "Meus pedidos", com a busca ao voltar para a aba.
+- **Textos novos, para o Lucas ler:**
+  - "Não conseguimos mudar o status do pedido #N agora. Tente de novo em instantes."
+  - "O pedido #N já tinha mudado. Agora está em “X”."
+  - "O pedido #N saiu da lista: cada pedido fica guardado por 7 dias."
+  - "Carregando seus pedidos…"
+
+### Conferência independente
+
+Dois agentes que não escreveram o código. Nenhum editou nada.
+
+**No site,** em 390 e 1440 px, em Chromium e WebKit, com rede lenta, caída e respostas fora de ordem: todas as frases do plano passaram. Seis achados, nenhum grave. Cinco corrigidos no `869487a`, cada um com teste que falhou antes; os roteiros do agente, repetidos nos dois motores, deram 0 falhas:
+
+| Achado | Gravidade |
+|---|---|
+| Em 390 px, dois toques em "Atualizar status" deixavam dois avisos por cima dos botões do pedido | média |
+| Na gaveta, tocar em "Pedidos" já em Pedidos não a fechava | média a baixa |
+| Concluir um pedido pelo toque levava a página ao topo | baixa, já existia |
+| Com barra no fim do endereço, a busca não filtrava ao digitar | baixa, já existia |
+| Um `?order=` escrito à mão, com texto, dava erro no console | muito baixa |
+| Duas abas mudando exemplos diferentes: a última grava por cima da outra | baixa, não corrigida (ver Pendente) |
+
+A sessão já tinha achado e corrigido outro, com o `check-admin.mjs`: o aviso de erro continuava na tela depois de a nova tentativa dar certo.
+
+**No banco,** no 16 e no 17 locais e, com moderação, no servidor real, só com a chave pública: a permissão nova faz só o combinado. Não conseguiu mudar outra coluna, mudar ou descobrir pedido alheio, mexer em pedido vencido, nem atrapalhar a limpeza. Numa corrida com 1.000 pedidos vencendo no meio, os 200 no prazo ficaram, 0 vencidos sobraram e não houve impasse. Dois achados:
+
+- **Escrita repetida ocupa espaço no banco (não corrigido, para o Lucas decidir):** ver Pendente.
+- **O `05_status.sql` deixava passar 4 defeitos plantados que importam,** entre eles um que renovaria a data do pedido a cada mudança. O teste foi apertado e pega os quatro (`3e02dc0`).
+
+### Pendente
+
+- **Escrita repetida, para o Lucas decidir:** um visitante mal-intencionado consegue ocupar espaço no banco e gastar números de pedido sem passar pelo limite de 10 por dia. O caminho maior existe desde a 2a; a mudança de status abriu outro, menor. Nenhum lê nem altera dado de ninguém, e o pior caso é o banco encher e a loja parar de aceitar pedidos. No Postgres local, o espaço do maior voltou sozinho em cerca de 1 minuto. Os passos não ficam aqui, porque o repositório é público.
+- **Limitação conhecida, exemplos em duas abas:** com o painel aberto em duas abas, mudar um exemplo em cada uma guarda só a última mudança. Os pedidos do visitante não são afetados.
+- **Só o Lucas confere:** os textos novos e, depois de publicar, a cena completa no próprio celular. É a condição da fase 6.
+- **Só depois de publicar:** a CSP no endereço real; o vigia (rodar em Actions e reativar a tarefa uma vez); e a limpeza dos primeiros pedidos reais, a partir de 03/01/2027.
+- **Dados de teste no servidor:** os pedidos 1070 a 1087 são desta fase, com nomes fictícios. Saem pela limpeza de 7 dias.

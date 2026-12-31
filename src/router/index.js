@@ -1,8 +1,8 @@
 import { nextTick } from 'vue';
-import { useAdminStore } from '@/stores/adminStore';
 import { useCartStore } from '@/stores/cart';
 import { useOrdersStore } from '@/stores/orders';
 import { useToastStore } from '@/stores/toast';
+import { OPEN_SCREENS } from '@/utils/painelDemo';
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { rotasDirecoes } from '@/direcoes/rotas';
 
@@ -13,7 +13,44 @@ import AdminLayout from '@/layouts/AdminLayout.vue';
 const BRAND = 'Smash Burger';
 
 // Sem a query e a âncora declaradas, o redirecionamento levaria as do endereço antigo
-const TO_ORDERS = { path: '/orders', query: {}, hash: '' };
+const redirectTo = (path) => ({ path, query: {}, hash: '' });
+const TO_ORDERS = redirectTo('/orders');
+const TO_PANEL = redirectTo(OPEN_SCREENS[0].path);
+
+const isOpen = (path) => OPEN_SCREENS.some((screen) => screen.path === path);
+
+const PANEL_ROUTES = [
+  {
+    path: '/admin',
+    name: 'admin-dashboard',
+    component: () => import('../views/admin/AdminDashboard.vue'),
+    meta: { title: 'Painel' },
+  },
+  {
+    path: '/admin/products',
+    name: 'product-management',
+    component: () => import('../views/admin/ProductManagement.vue'),
+    meta: { title: 'Produtos' },
+  },
+  {
+    path: '/admin/orders',
+    name: 'order-management',
+    component: () => import('../views/admin/OrderManagement.vue'),
+    meta: { title: 'Pedidos' },
+  },
+  {
+    path: '/admin/reports',
+    name: 'sales-reports',
+    component: () => import('../views/admin/SalesReports.vue'),
+    meta: { title: 'Relatórios' },
+  },
+  {
+    path: '/admin/settings',
+    name: 'admin-settings',
+    component: () => import('../views/admin/AdminSettings.vue'),
+    meta: { title: 'Configurações' },
+  },
+].map((route) => (isOpen(route.path) ? route : { path: route.path, redirect: TO_PANEL }));
 
 // Rotas do app
 const router = createRouter({
@@ -79,59 +116,12 @@ const router = createRouter({
       ],
     },
 
-    {
-      path: '/admin/login',
-      name: 'admin-login',
-      component: () => import('../views/admin/LoginAdminView.vue'),
-      meta: { title: 'Painel administrativo' },
-    },
+    // Endereços de quando o painel tinha login
+    { path: '/admin/login', redirect: TO_PANEL },
+    { path: '/admin/profile', redirect: TO_PANEL },
 
-    // Rotas admin. O `meta` do registro pai vale para todas as filhas (o `to.meta` junta os
-    // registros casados), então uma rota nova do painel já nasce protegida
-    {
-      path: '/admin',
-      component: AdminLayout,
-      meta: { requiresAdmin: true },
-      children: [
-        {
-          path: '',
-          name: 'admin-dashboard',
-          component: () => import('../views/admin/AdminDashboard.vue'),
-          meta: { title: 'Painel' },
-        },
-        {
-          path: 'products',
-          name: 'product-management',
-          component: () => import('../views/admin/ProductManagement.vue'),
-          meta: { title: 'Produtos' },
-        },
-        {
-          path: 'orders',
-          name: 'order-management',
-          component: () => import('../views/admin/OrderManagement.vue'),
-          meta: { title: 'Pedidos' },
-        },
-        {
-          path: 'reports',
-          name: 'sales-reports',
-          component: () => import('../views/admin/SalesReports.vue'),
-          meta: { title: 'Relatórios' },
-        },
-        // Itens do menu de perfil
-        {
-          path: 'profile',
-          name: 'admin-profile',
-          component: () => import('../views/admin/AdminProfile.vue'),
-          meta: { title: 'Meu perfil' },
-        },
-        {
-          path: 'settings',
-          name: 'admin-settings',
-          component: () => import('../views/admin/AdminSettings.vue'),
-          meta: { title: 'Configurações' },
-        },
-      ],
-    },
+    // Aberto a qualquer visitante: cada um só vê os exemplos e os próprios pedidos
+    { path: '/admin', component: AdminLayout, children: PANEL_ROUTES },
   ],
 
   // Topo em rota nova, posição salva no voltar/avançar, âncora quando houver. O window.scrollTo do
@@ -151,18 +141,6 @@ const router = createRouter({
 
 // Proteção de rotas
 router.beforeEach((to, from, next) => {
-  const adminStore = useAdminStore();
-
-  // Verificar rotas admin
-  if (to.meta.requiresAdmin) {
-    if (!adminStore.isAuthenticated || !adminStore.isAdmin) {
-      next('/admin/login');
-      return;
-    }
-    next();
-    return;
-  }
-
   if (to.name === 'payment' && useCartStore().itemCount === 0) {
     useToastStore().show({ message: 'Seu carrinho está vazio.', variant: 'info' });
     next('/cart');
