@@ -1,0 +1,101 @@
+<template>
+  <div class="orders-page container">
+    <header class="orders-page__header">
+      <h1 class="orders-page__title">Meus pedidos</h1>
+      <BaseButton ref="refreshRef" variant="ghost" :loading="refreshing" @click="refresh">
+        {{ refreshing ? "Atualizando…" : "Atualizar" }}
+      </BaseButton>
+    </header>
+
+    <!-- A região existe antes da mensagem, para o leitor de tela anunciar o resultado da busca -->
+    <div ref="noticeRef" role="status" aria-atomic="true">
+      <EmptyState
+        v-if="failed"
+        icon="circle-exclamation"
+        :title="LOAD_FAILURE"
+        text="Tente de novo em instantes."
+      >
+        <template #action>
+          <BaseButton :loading="refreshing" @click="retry">Tentar de novo</BaseButton>
+        </template>
+      </EmptyState>
+      <template v-else-if="!orders.length">
+        <p v-if="!loaded" class="orders-page__carregando">Carregando seus pedidos…</p>
+        <EmptyState
+          v-else
+          title="Nenhum pedido por aqui"
+          text="Os pedidos feitos neste navegador aparecem aqui por 7 dias."
+        >
+          <template #action>
+            <BaseButton to="/menu">Ver cardápio</BaseButton>
+          </template>
+        </EmptyState>
+      </template>
+    </div>
+
+    <ul v-if="orders.length" class="orders-page__lista" role="list">
+      <li v-for="order in orders" :key="order.id" class="order-card">
+        <div class="order-card__head">
+          <p :id="orderAnchor(order.id)" class="order-card__number" tabindex="-1">Pedido <span class="tabular">#{{ order.id }}</span></p>
+          <p class="order-card__total tabular">{{ formatPrice(order.total) }}</p>
+        </div>
+        <div class="order-card__meta">
+          <p><time :datetime="order.date" class="tabular">{{ formatDate(order.date) }}</time></p>
+          <p>{{ formatItemCount(countItems(order)) }}</p>
+          <M3RotuloStatus class="order-card__status" :tom="CUSTOMER_STATUS[order.status].tone">
+            {{ CUSTOMER_STATUS[order.status].label }}
+          </M3RotuloStatus>
+        </div>
+        <details class="order-card__details">
+          <summary class="order-card__summary">
+            <font-awesome-icon
+              :icon="['fas', 'chevron-right']"
+              class="order-card__chevron order-card__chevron--fechado"
+              aria-hidden="true"
+            />
+            <font-awesome-icon
+              :icon="['fas', 'chevron-down']"
+              class="order-card__chevron order-card__chevron--aberto"
+              aria-hidden="true"
+            />
+            Ver itens
+          </summary>
+          <OrderSummary :items="order.items" variant="readonly" :show-title="false" />
+        </details>
+        <BaseButton
+          class="order-card__dono"
+          variant="secondary"
+          :to="{ path: '/admin/orders', query: { order: order.id } }"
+          :aria-label="`Ver como o dono recebe o pedido #${order.id}`"
+        >
+          Ver como o dono recebe
+        </BaseButton>
+      </li>
+    </ul>
+  </div>
+</template>
+
+<script setup>
+import { computed } from "vue";
+import { LOAD_FAILURE, orderAnchor, useOrdersScreen } from "@/composables/useOrdersScreen";
+import { useOrdersStore } from "@/stores/orders";
+import { formatItemCount, formatPrice } from "@/utils/formatters";
+import { CUSTOMER_STATUS } from "@/utils/orderStatus";
+import BaseButton from "@/components/ui/BaseButton.vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
+import M3RotuloStatus from "@/components/ui/M3RotuloStatus.vue";
+import OrderSummary from "@/components/OrderSummary.vue";
+
+const ordersStore = useOrdersStore();
+const orders = computed(() => ordersStore.orders);
+const { loaded, failed, refreshing, refreshRef, noticeRef, refresh, retry } = useOrdersScreen();
+
+const countItems = (order) => order.items.reduce((total, item) => total + item.quantity, 0);
+
+const formatDate = (date) =>
+  new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(date));
+</script>
+
+<style scoped lang="scss">
+@use "@/assets/styles/pages/orders";
+</style>

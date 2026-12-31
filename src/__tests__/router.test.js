@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import router from '../router';
-import { useUserStore } from '../stores/userStore';
+import { useCartStore } from '../stores/cart';
+import { useOrdersStore } from '../stores/orders';
+import { useToastStore } from '../stores/toast';
+import { OPEN_SCREENS } from '../utils/painelDemo';
 
 describe('guards do roteador', () => {
   beforeEach(async () => {
@@ -14,24 +17,33 @@ describe('guards do roteador', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it('com sessão aberta, o cadastro leva ao destino interno do redirect ou ao perfil', async () => {
-    useUserStore().setUser({ firstName: 'Maria', email: 'maria@example.com' });
+  it.each(['/login', '/register', '/profile', '/login?redirect=/payment', '/profile#seus-pedidos'])(
+    'o endereço antigo %s leva a "Meus pedidos", sem a query nem a âncora',
+    async (antigo) => {
+      await router.push(antigo);
 
-    await router.push('/register');
-    expect(router.currentRoute.value.fullPath).toBe('/profile');
+      expect(router.currentRoute.value.fullPath).toBe('/orders');
+      expect(document.title).toBe('Meus pedidos · Smash Burger');
+    },
+  );
 
-    await router.push('/register?redirect=/menu');
-    expect(router.currentRoute.value.fullPath).toBe('/menu');
+  it('o pagamento exige só o carrinho com itens', async () => {
+    await router.push('/payment');
+    expect(router.currentRoute.value.path).toBe('/cart');
+    expect(useToastStore().toasts.map(({ message }) => message)).toEqual(['Seu carrinho está vazio.']);
 
-    await router.push({ path: '/register', query: { redirect: '//example.com' } });
-    expect(router.currentRoute.value.fullPath).toBe('/profile');
+    useCartStore().addItem({ productId: 2, category: 'drinks', name: 'Coca Cola Lata', unitPrice: 4.99 });
+    await router.push('/payment');
+    expect(router.currentRoute.value.fullPath).toBe('/payment');
   });
 
-  it('sem sessão, o perfil leva ao login com o redirect de volta para ele', async () => {
-    await router.push('/profile');
+  it('a confirmação exige só o número do último pedido, porque a lista não fica no navegador', async () => {
+    await router.push('/confirmation');
+    expect(router.currentRoute.value.path).toBe('/menu');
 
-    expect(router.currentRoute.value.path).toBe('/login');
-    expect(router.currentRoute.value.query).toEqual({ redirect: '/profile' });
+    useOrdersStore().lastOrderId = 1050;
+    await router.push('/confirmation');
+    expect(router.currentRoute.value.path).toBe('/confirmation');
   });
 
   it('o foco por rota age na troca de página, e não quando só a query muda', async () => {
@@ -54,26 +66,30 @@ describe('guards do roteador', () => {
     search.remove();
   });
 
-  it('sem sessão, o cadastro abre', async () => {
-    await router.push('/register');
+  it('o painel abre em Pedidos, sem login', async () => {
+    await router.push('/admin/orders?order=1050');
 
-    expect(router.currentRoute.value.fullPath).toBe('/register');
+    expect(router.currentRoute.value.fullPath).toBe('/admin/orders?order=1050');
+    expect(document.title).toBe('Pedidos · Smash Burger');
   });
 
-  it('o painel inteiro exige admin pelo registro pai, e não pelo meta de cada filha', async () => {
-    // O `meta` do pai vale para as filhas: uma rota nova do painel já nasce protegida
-    const parent = router.getRoutes().find((route) => route.path === '/admin' && route.children.length);
-    expect(parent.meta.requiresAdmin).toBe(true);
+  it.each([
+    '/admin',
+    '/admin/login',
+    '/admin/products?q=bacon',
+    '/admin/reports',
+    '/admin/profile',
+    '/admin/settings#dados',
+  ])('%s, que não abre na demonstração, leva a Pedidos, sem a query nem a âncora', async (fechada) => {
+    await router.push(fechada);
 
-    const panel = parent.children.map((child) => router.resolve({ name: child.name }).path);
-    expect(panel).toEqual(['/admin', '/admin/products', '/admin/orders', '/admin/reports', '/admin/profile', '/admin/settings']);
+    expect(router.currentRoute.value.fullPath).toBe('/admin/orders');
+  });
 
-    // Sem sessão do painel, cada rota leva ao login do admin
-    for (const path of panel) {
-      expect(router.resolve(path).meta.requiresAdmin).toBe(true);
-      await router.push(path);
-      expect(router.currentRoute.value.path).toBe('/admin/login');
-    }
+  it('as telas que abrem são as da lista do painelDemo.js, que a sidebar e a busca também usam', () => {
+    const painel = router.getRoutes().filter((route) => route.path.startsWith('/admin/') && route.components);
+
+    expect(painel.map(({ path, meta }) => [path, meta.title])).toEqual(OPEN_SCREENS.map(({ path, title }) => [path, title]));
   });
 
   it('a página de testes /playground não existe mais e cai no 404', async () => {

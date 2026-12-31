@@ -61,10 +61,3 @@
     top: calc(var(--navbar-h) + var(--space-5));
   }
 }
-
-.cart-page__notice {
-  @include tipo(body-m);
-
-  color: var(--m3-on-surface-variant);
-  letter-spacing: var(--m3-body-m-tracking);
-}

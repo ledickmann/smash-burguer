@@ -2,8 +2,8 @@
 // de fato (role="dialog", aria-modal e o nome; o skip link, o cabeçalho e o main ficam inert); ao
 // fechar pelo Esc, pelo "Fechar" e pelo fundo, o foco volta ao "Alternar menu" só depois de o inert
 // sair; na troca de rota, também só de query, o foco que estava na gaveta vai ao main. A partir de
-// lg, a coluna fixa, sem papel e sem inert. Os rótulos da navegação são os do h1 (decisão do usuário,
-// §12), e só um item fica atual por rota. O jsdom não implementa o inert: a ordem é provada por um
+// lg, a coluna fixa, sem papel e sem inert. A navegação só tem as telas abertas na demonstração
+// (painelDemo.js), e só um item fica atual por rota. O jsdom não implementa o inert: a ordem é provada por um
 // espião no focus() do botão, e a chegada real do foco fica para o Chromium (e2e).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
@@ -11,6 +11,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { RouterView, createMemoryHistory, createRouter } from 'vue-router';
 import AdminLayout from '@/layouts/AdminLayout.vue';
+import { OPEN_SCREENS } from '@/utils/painelDemo';
 
 const Vazio = { render: () => null };
 const Raiz = defineComponent({ render: () => h(RouterView) });
@@ -46,7 +47,7 @@ async function montar(rota, { desktop = false } = {}) {
           component: Vazio,
         })),
       },
-      { path: '/admin/login', component: Vazio },
+      { path: '/', component: Vazio },
     ],
   });
   await router.push(rota);
@@ -105,7 +106,7 @@ describe('AdminLayout abaixo de lg: a gaveta modal', () => {
     expect(botaoMenu().attributes('aria-expanded')).toBe('false');
   });
 
-  it('aberta: role="dialog", aria-modal e "Menu do painel"; o skip link, o header e o main ficam inert; o foco vai a "Painel"', async () => {
+  it('aberta: role="dialog", aria-modal e "Menu do painel"; o skip link, o header e o main ficam inert; o foco vai a "Pedidos"', async () => {
     await montar('/admin/orders');
     await abrirGaveta();
 
@@ -115,15 +116,17 @@ describe('AdminLayout abaixo de lg: a gaveta modal', () => {
     expect(gaveta().attributes('aria-label')).toBe('Menu do painel');
     expect(comInert()).toEqual([true, true, true]);
     expect(wrapper.find('.admin-overlay').exists()).toBe(true);
-    expect(document.activeElement?.textContent.trim()).toBe('Painel');
+    expect(document.activeElement?.textContent.trim()).toBe('Pedidos');
   });
 
-  it('a nav "Seções do painel" envolve a marca, os destinos e o "Sair"', async () => {
-    await montar('/admin');
+  it('a nav "Seções do painel" envolve a marca, as telas abertas e o "Voltar para a loja"', async () => {
+    await montar('/admin/orders');
     const nav = gaveta().find('nav[aria-label="Seções do painel"]');
     expect(nav.find('.admin-sidebar__brand').text()).toBe('Smash Burger');
-    expect(nav.findAll('.admin-sidebar__lista a')).toHaveLength(4);
-    expect(nav.find('.admin-sidebar__footer button[aria-label="Sair"]').exists()).toBe(true);
+    expect(nav.findAll('.admin-sidebar__lista a')).toHaveLength(OPEN_SCREENS.length);
+    const loja = nav.find('.admin-sidebar__footer a');
+    expect([loja.text(), loja.attributes('href')]).toEqual(['Voltar para a loja', '/']);
+    expect(nav.text()).not.toContain('Sair');
   });
 
   it('Esc fecha, e o inert sai antes do focus() no "Alternar menu"', async () => {
@@ -191,6 +194,21 @@ describe('AdminLayout abaixo de lg: a gaveta modal', () => {
     expect(document.activeElement).toBe(wrapper.find('main#conteudo').element);
   });
 
+  it('tocar na tela em que já se está também fecha a gaveta, com o foco no main', async () => {
+    const { router } = await montar('/admin/orders');
+    await abrirGaveta();
+    const pedidos = itens().find((item) => item.text() === 'Pedidos');
+    pedidos.element.focus();
+
+    await pedidos.trigger('click');
+    await flushPromises();
+
+    expect(router.currentRoute.value.fullPath).toBe('/admin/orders');
+    expect(gaveta().isVisible()).toBe(false);
+    expect(comInert()).toEqual([false, false, false]);
+    expect(document.activeElement).toBe(wrapper.find('main#conteudo').element);
+  });
+
   it('a troca de rota com o foco fora da gaveta não mexe no foco', async () => {
     const { router } = await montar('/admin/orders');
     botaoMenu().element.focus();
@@ -225,47 +243,53 @@ describe('AdminLayout a partir de lg: a coluna fixa', () => {
 
   it('a troca de rota não move o foco pelo layout', async () => {
     const { router } = await montar('/admin/orders', { desktop: true });
-    const produtos = itens().find((item) => item.text() === 'Produtos');
-    produtos.element.focus();
+    const pedidos = itens().find((item) => item.text() === 'Pedidos');
+    pedidos.element.focus();
 
     await router.push('/admin/orders?status=pending');
     await flushPromises();
 
-    expect(document.activeElement).toBe(produtos.element);
+    expect(document.activeElement).toBe(pedidos.element);
   });
 });
 
 describe('navegação do painel', () => {
-  it('os quatro destinos com os nomes do h1, e nenhum "Gestão de…"', async () => {
-    await montar('/admin', { desktop: true });
-    expect(itens().map((item) => item.text())).toEqual(['Painel', 'Produtos', 'Pedidos', 'Relatórios']);
-    expect(gaveta().text()).not.toMatch(/Gestão de|Relatórios de Vendas/);
+  it('só as telas abertas, com os nomes do h1', async () => {
+    await montar('/admin/orders', { desktop: true });
+    expect(itens().map((item) => [item.text(), item.attributes('href')])).toEqual([['Pedidos', '/admin/orders']]);
   });
 
-  it.each([
-    ['/admin', 'Painel'],
-    ['/admin/products', 'Produtos'],
-    ['/admin/products?q=bacon', 'Produtos'],
-    ['/admin/orders', 'Pedidos'],
-    ['/admin/orders?status=pending', 'Pedidos'],
-    ['/admin/orders?status=preparing', 'Pedidos'],
-    ['/admin/reports', 'Relatórios'],
-  ])('em %s, só "%s" tem aria-current="page" na página inteira', async (rota, rotulo) => {
-    await montar(rota, { desktop: true });
-    const atuais = wrapper.findAll('[aria-current="page"]');
-    expect(atuais.map((el) => el.text())).toEqual([rotulo]);
-    expect(atuais[0].classes()).toContain('admin-sidebar__item');
-  });
-
-  it.each(['/admin/profile', '/admin/settings'])('em %s, nenhum item atual', async (rota) => {
-    await montar(rota, { desktop: true });
-    expect(wrapper.findAll('[aria-current="page"]')).toHaveLength(0);
-  });
+  it.each(['/admin/orders', '/admin/orders?status=pending', '/admin/orders?order=1050'])(
+    'em %s, só "Pedidos" tem aria-current="page" na página inteira',
+    async (rota) => {
+      await montar(rota, { desktop: true });
+      const atuais = wrapper.findAll('[aria-current="page"]');
+      expect(atuais.map((el) => el.text())).toEqual(['Pedidos']);
+      expect(atuais[0].classes()).toContain('admin-sidebar__item');
+    },
+  );
 
   it('os atalhos do cabeçalho levam aria-current="false", também na rota de Pedidos', async () => {
     await montar('/admin/orders?status=pending', { desktop: true });
     const atalhos = wrapper.findAll('.navbar-notifications__item a');
     expect(atalhos).toHaveLength(2);
     expect(atalhos.map((a) => a.attributes('aria-current'))).toEqual(['false', 'false']);
+  });
+});
+
+describe('lado do dono', () => {
+  it.each([true, false])('a faixa abre o main e diz que é uma demonstração (desktop: %s)', async (desktop) => {
+    await montar('/admin/orders', { desktop });
+    const faixa = wrapper.find('main#conteudo').element.firstElementChild;
+    expect(faixa.textContent.trim()).toBe(
+      'Você está no lado do dono. Esta é uma demonstração: só você vê os seus pedidos.'
+    );
+  });
+
+  it.each([true, false])('o cabeçalho leva de volta à loja sem abrir a gaveta (desktop: %s)', async (desktop) => {
+    await montar('/admin/orders', { desktop });
+    const loja = wrapper.find('header.admin-header a.navbar-admin__loja');
+    expect([loja.attributes('aria-label'), loja.attributes('href')]).toEqual(['Voltar para a loja', '/']);
+    expect(wrapper.find('header.admin-header [aria-haspopup="menu"]').exists()).toBe(false);
   });
 });

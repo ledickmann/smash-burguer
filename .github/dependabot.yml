@@ -1,4 +1,4 @@
-# Atualiza as GitHub Actions do deploy.yml, fixadas por SHA: o Dependabot troca o
+# Atualiza as GitHub Actions dos workflows, fixadas por SHA: o Dependabot troca o
 # SHA e o comentário de versão juntos. As PRs vão para a develop, como as demais.
 # As security updates do Dependabot, se ligadas, vão sempre para a main
 version: 2

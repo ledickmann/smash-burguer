@@ -1,12 +1,7 @@
-import { shallowMount } from '@vue/test-utils';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createApp } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import piniaPersist from 'pinia-plugin-persistedstate';
-import { createRouter, createMemoryHistory } from 'vue-router';
-import router from '../router';
-import TheNavbarAdmin from '../components/admin/layout/TheNavbarAdmin.vue';
-import UserProfileBar from '../components/admin/layout/navbar/UserProfileBar.vue';
 import { useCartStore } from '../stores/cart';
 import { useUserStore } from '../stores/userStore';
 import { useAdminStore } from '../stores/adminStore';
@@ -135,30 +130,11 @@ describe('estado salvo no localStorage', () => {
   });
 
   describe('sessão do cliente', () => {
-    beforeEach(() => {
-      // O scrollBehavior chama window.scrollTo, que o jsdom não implementa
-      vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-    });
-
-    it('com o histórico em null, abrir a confirmação volta ao cardápio sem erro', async () => {
+    it('com o histórico em null, começa com a lista vazia', () => {
       save(SESSION_KEY, session({ orderHistory: null }));
       loadPinia();
-      await router.push('/');
 
-      await router.push('/confirmation');
-
-      expect(router.currentRoute.value.path).toBe('/menu');
       expect(useUserStore().orderHistory).toEqual([]);
-    });
-
-    it('com o pedido salvo, a confirmação abre', async () => {
-      save(SESSION_KEY, session());
-      loadPinia();
-      await router.push('/');
-
-      await router.push('/confirmation');
-
-      expect(router.currentRoute.value.path).toBe('/confirmation');
     });
 
     it('pedido fora do formato sai do histórico, e o próximo número não repete um existente', () => {
@@ -251,19 +227,6 @@ describe('estado salvo no localStorage', () => {
       expect(store.isAuthenticated).toBe(false);
       expect(localStorage.getItem('admin')).toBe(raw);
       expect(saved(ADMIN_SESSION_KEY)).toEqual({ admin: null, isAuthenticated: false });
-    });
-
-    it('nome do admin que não é texto não quebra a barra do painel', () => {
-      save(ADMIN_SESSION_KEY, { admin: { ...ADMIN, name: 5, firstName: ['A'] }, isAuthenticated: true });
-      const pinia = loadPinia();
-      const memoryRouter = createRouter({
-        history: createMemoryHistory(),
-        routes: [{ path: '/', component: { template: '<div />' } }],
-      });
-
-      const wrapper = shallowMount(TheNavbarAdmin, { global: { plugins: [pinia, memoryRouter] } });
-
-      expect(wrapper.findComponent(UserProfileBar).props('userName')).toBe('User');
     });
   });
 });

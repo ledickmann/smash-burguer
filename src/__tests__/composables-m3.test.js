@@ -5,7 +5,6 @@ import { defineComponent } from 'vue';
 import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { useCartStore } from '@/stores/cart';
-import { useUserStore } from '@/stores/userStore';
 import { CHAVE_PERSONALIZAR, usePersonalizar } from '@/composables/usePersonalizar';
 import { useContadorCarrinho } from '@/composables/useContadorCarrinho';
 import { useLinksPrincipais } from '@/composables/useLinksPrincipais';
@@ -53,14 +52,11 @@ describe('useContadorCarrinho', () => {
 });
 
 describe('useLinksPrincipais', () => {
-  it('Início, Cardápio e Entrar; com sessão, Perfil no lugar de Entrar', () => {
-    const links = useLinksPrincipais('/');
-    expect(links.value).toEqual([
+  it('Início, Cardápio e Pedidos', () => {
+    expect(useLinksPrincipais('/')).toEqual([
       { to: '/', rotulo: 'Início' },
       { to: '/menu', rotulo: 'Cardápio' },
-      { to: '/login', rotulo: 'Entrar' },
+      { to: '/orders', rotulo: 'Pedidos' },
     ]);
-    useUserStore().$patch({ isAuthenticated: true, user: { name: 'Ana' } });
-    expect(links.value[2]).toEqual({ to: '/profile', rotulo: 'Perfil' });
   });
 });

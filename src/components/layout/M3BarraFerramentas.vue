@@ -41,7 +41,7 @@ const { quantidade, rotulo, texto } = useContadorCarrinho();
 const iconeDe = (destino) => {
   if (destino === props.inicio) return ["fas", "house"];
   if (destino === "/menu") return ["fas", "utensils"];
-  return ["fas", "user"];
+  return ["fas", "receipt"];
 };
 </script>
 

@@ -4,7 +4,6 @@ import { createApp } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import piniaPersist from 'pinia-plugin-persistedstate';
 import { createRouter, createMemoryHistory } from 'vue-router';
-import OrderManagement from '../views/admin/OrderManagement.vue';
 import ProductManagement from '../views/admin/ProductManagement.vue';
 import AdminSettings from '../views/admin/AdminSettings.vue';
 import AdminProfile from '../views/admin/AdminProfile.vue';
@@ -17,7 +16,6 @@ import { useToastStore } from '../stores/toast';
 import productsData from '../json/products.json';
 
 const CATALOG_KEY = 'smash-burger:catalog';
-const ORDERS_KEY = 'smash-burger:admin-orders';
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 
 const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
@@ -141,35 +139,6 @@ describe('cardápio salvo pelo painel', () => {
   });
 });
 
-describe('pedidos salvos pelo painel', () => {
-  beforeEach(() => localStorage.clear());
-
-  it('o status atualizado volta ao recarregar; Configurações restaura os de exemplo', () => {
-    loadPinia();
-    useAdminOrdersStore().advanceStatus(1);
-    useAdminOrdersStore().$persist();
-
-    loadPinia();
-    const store = useAdminOrdersStore();
-    expect(store.orders[0].status).toBe('preparing');
-
-    store.resetOrders();
-    expect(store.orders[0].status).toBe('pending');
-  });
-
-  it('pedido salvo fora do formato sai, e o que não é lista volta aos de exemplo', () => {
-    loadPinia();
-    const sample = useAdminOrdersStore().orders.map((order) => ({ ...order }));
-    save(ORDERS_KEY, { orders: [sample[0], { ...sample[1], status: 'perdido' }, { id: 3 }] });
-    loadPinia();
-    expect(useAdminOrdersStore().orders).toEqual([sample[0]]);
-
-    save(ORDERS_KEY, { orders: 'x' });
-    loadPinia();
-    expect(useAdminOrdersStore().orders).toEqual(sample);
-  });
-});
-
 describe('telas do painel', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -197,48 +166,9 @@ describe('telas do painel', () => {
     expect(buttonByText(wrapper, 'Limpar busca')).toBeUndefined();
   });
 
-  it('pedidos: a busca acha pelo cliente, pelo número e pelo item; "Detalhes" mostra o pedido', async () => {
-    const { wrapper, router } = await mountAdmin(OrderManagement, '/admin/orders?q=maria');
-    expect(wrapper.findAll('.orders-list > li')).toHaveLength(1);
-    expect(wrapper.text()).toContain('Maria de Souza');
-    expect(wrapper.find('[role="status"]').text()).toBe('1 pedido para “maria”.');
-
-    await router.replace('/admin/orders?q=%231');
-    expect(wrapper.findAll('.orders-list > li')).toHaveLength(1);
-    await router.replace('/admin/orders?q=abacaxi&status=pending');
-    expect(wrapper.find('.empty-state').text()).toContain('Nenhum pedido encontrado');
-
-    await router.replace('/admin/orders');
-    expect(wrapper.find('[role="status"]').text()).toBe('');
-    await buttonByText(wrapper, 'Detalhes').trigger('click');
-    const dialog = wrapper.find('.dialog-stub');
-    expect(dialog.find('h2').text()).toBe('Pedido #1');
-    expect(dialog.text()).toContain('João da Silva');
-    expect(dialog.text()).toContain('Rua dos Bobos, 0');
-    expect(dialog.text().replace(/\s+/g, ' ')).toContain('2× Smash Burger');
-    expect(dialog.text()).toContain('Pendente');
-
-    await buttonByText(wrapper, 'Fechar').trigger('click');
-    expect(wrapper.find('.dialog-stub').exists()).toBe(false);
-  });
-
-  it('a busca da barra leva a Produtos no Enter fora de Produtos e Pedidos, e o menu de perfil abre as telas', async () => {
-    const { wrapper, router } = await mountAdmin(TheNavbarAdmin, '/admin');
-
-    // Digitar não troca de página (o foco sairia do campo); o Enter leva a Produtos
-    await wrapper.find('#busca-admin').setValue('coca');
-    await flushPromises();
-    expect(router.currentRoute.value.fullPath).toBe('/admin');
-    await wrapper.find('#busca-admin').trigger('keydown', { key: 'Enter' });
-    await flushPromises();
-    expect(router.currentRoute.value.fullPath).toBe('/admin/products?q=coca');
-
-    // Texto digitado sem Enter numa tela sem busca não fica no campo ao trocar de página
-    await router.push('/admin');
-    await wrapper.find('#busca-admin').setValue('burger');
-    await router.push('/admin/orders?status=pending');
-    await flushPromises();
-    expect(wrapper.find('#busca-admin').element.value).toBe('');
+  it('a busca da barra filtra a tela a cada letra, sem tirar o resto do endereço', async () => {
+    const { wrapper, router } = await mountAdmin(TheNavbarAdmin, '/admin/orders?status=pending');
+    expect(wrapper.find('label[for="busca-admin"]').text()).toBe('Buscar pedidos');
 
     await wrapper.find('#busca-admin').setValue('maria');
     await flushPromises();
@@ -247,16 +177,33 @@ describe('telas do painel', () => {
     await wrapper.find('#busca-admin').setValue('');
     await flushPromises();
     expect(router.currentRoute.value.query).toEqual({ status: 'pending' });
+  });
 
-    await wrapper.find('.navbar-profile__avatar').trigger('click');
-    await wrapper.findAll('[role="menuitem"]').find((item) => item.text() === 'Configurações').trigger('click');
-    await flushPromises();
-    expect(router.currentRoute.value.path).toBe('/admin/settings');
+  it('o endereço com barra no fim é a mesma tela para a busca', async () => {
+    const { wrapper, router } = await mountAdmin(TheNavbarAdmin, '/admin/orders/');
 
-    await wrapper.find('.navbar-profile__avatar').trigger('click');
-    await wrapper.findAll('[role="menuitem"]').find((item) => item.text() === 'Meu perfil').trigger('click');
+    await wrapper.find('#busca-admin').setValue('maria');
     await flushPromises();
-    expect(router.currentRoute.value.path).toBe('/admin/profile');
+    expect(router.currentRoute.value.query).toEqual({ q: 'maria' });
+  });
+
+  it('numa tela sem busca, só o Enter leva à primeira tela que busca, e nunca a uma fechada', async () => {
+    const { wrapper, router } = await mountAdmin(TheNavbarAdmin, '/admin');
+
+    // Digitar não troca de página: o foco sairia do campo
+    await wrapper.find('#busca-admin').setValue('coca');
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe('/admin');
+    await wrapper.find('#busca-admin').trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe('/admin/orders?q=coca');
+
+    // Texto digitado sem Enter não fica no campo ao trocar de página
+    await router.push('/admin');
+    await wrapper.find('#busca-admin').setValue('burger');
+    await router.push('/admin/orders?status=pending');
+    await flushPromises();
+    expect(wrapper.find('#busca-admin').element.value).toBe('');
   });
 
   it('Relatórios: os três KPIs numa lista, e o card dos mais vendidos fora dela, numerado', async () => {
@@ -297,7 +244,8 @@ describe('telas do painel', () => {
     const products = useProductsStore();
     const orders = useAdminOrdersStore();
     products.addProduct({ category: 'drinks', name: 'Mate', price: 6.5, image: PNG });
-    orders.advanceStatus(1);
+    await orders.advanceStatus(1);
+    expect(orders.orders[0].status).toBe('preparing');
 
     await buttonByText(wrapper, 'Restaurar cardápio original').trigger('click');
     expect(wrapper.find('.dialog-stub h2').text()).toBe('Restaurar o cardápio original?');

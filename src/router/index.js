@@ -1,9 +1,8 @@
 import { nextTick } from 'vue';
-import { useUserStore } from '@/stores/userStore';
-import { useAdminStore } from '@/stores/adminStore';
 import { useCartStore } from '@/stores/cart';
+import { useOrdersStore } from '@/stores/orders';
 import { useToastStore } from '@/stores/toast';
-import { safeRedirect } from '@/handlers/authHandlers';
+import { OPEN_SCREENS } from '@/utils/painelDemo';
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { rotasDirecoes } from '@/direcoes/rotas';
 
@@ -12,6 +11,46 @@ import MainLayout from '@/layouts/MainLayout.vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 
 const BRAND = 'Smash Burger';
+
+// Sem a query e a âncora declaradas, o redirecionamento levaria as do endereço antigo
+const redirectTo = (path) => ({ path, query: {}, hash: '' });
+const TO_ORDERS = redirectTo('/orders');
+const TO_PANEL = redirectTo(OPEN_SCREENS[0].path);
+
+const isOpen = (path) => OPEN_SCREENS.some((screen) => screen.path === path);
+
+const PANEL_ROUTES = [
+  {
+    path: '/admin',
+    name: 'admin-dashboard',
+    component: () => import('../views/admin/AdminDashboard.vue'),
+    meta: { title: 'Painel' },
+  },
+  {
+    path: '/admin/products',
+    name: 'product-management',
+    component: () => import('../views/admin/ProductManagement.vue'),
+    meta: { title: 'Produtos' },
+  },
+  {
+    path: '/admin/orders',
+    name: 'order-management',
+    component: () => import('../views/admin/OrderManagement.vue'),
+    meta: { title: 'Pedidos' },
+  },
+  {
+    path: '/admin/reports',
+    name: 'sales-reports',
+    component: () => import('../views/admin/SalesReports.vue'),
+    meta: { title: 'Relatórios' },
+  },
+  {
+    path: '/admin/settings',
+    name: 'admin-settings',
+    component: () => import('../views/admin/AdminSettings.vue'),
+    meta: { title: 'Configurações' },
+  },
+].map((route) => (isOpen(route.path) ? route : { path: route.path, redirect: TO_PANEL }));
 
 // Rotas do app
 const router = createRouter({
@@ -55,25 +94,17 @@ const router = createRouter({
           meta: { title: 'Pedido recebido' },
         },
 
-        // Registro e login
         {
-          path: 'register',
-          name: 'register',
-          component: () => import('../views/auth/RegisterView.vue'),
-          meta: { title: 'Criar conta', guestOnly: true },
+          path: 'orders',
+          name: 'orders',
+          component: () => import('../views/OrdersView.vue'),
+          meta: { title: 'Meus pedidos' },
         },
-        {
-          path: 'login',
-          name: 'login',
-          component: () => import('../views/auth/LoginView.vue'),
-          meta: { title: 'Entrar' },
-        },
-        {
-          path: 'profile',
-          name: 'profile',
-          component: () => import('../views/auth/ProfileView.vue'),
-          meta: { requiresAuth: true, title: 'Sua conta' },
-        },
+
+        // Endereços de quando havia conta
+        { path: 'login', redirect: TO_ORDERS },
+        { path: 'register', redirect: TO_ORDERS },
+        { path: 'profile', redirect: TO_ORDERS },
 
         // Rota 404 - Page Not Found - lazy loading, dentro do layout da loja
         {
@@ -85,59 +116,12 @@ const router = createRouter({
       ],
     },
 
-    {
-      path: '/admin/login',
-      name: 'admin-login',
-      component: () => import('../views/admin/LoginAdminView.vue'),
-      meta: { title: 'Painel administrativo' },
-    },
+    // Endereços de quando o painel tinha login
+    { path: '/admin/login', redirect: TO_PANEL },
+    { path: '/admin/profile', redirect: TO_PANEL },
 
-    // Rotas admin. O `meta` do registro pai vale para todas as filhas (o `to.meta` junta os
-    // registros casados), então uma rota nova do painel já nasce protegida
-    {
-      path: '/admin',
-      component: AdminLayout,
-      meta: { requiresAdmin: true },
-      children: [
-        {
-          path: '',
-          name: 'admin-dashboard',
-          component: () => import('../views/admin/AdminDashboard.vue'),
-          meta: { title: 'Painel' },
-        },
-        {
-          path: 'products',
-          name: 'product-management',
-          component: () => import('../views/admin/ProductManagement.vue'),
-          meta: { title: 'Produtos' },
-        },
-        {
-          path: 'orders',
-          name: 'order-management',
-          component: () => import('../views/admin/OrderManagement.vue'),
-          meta: { title: 'Pedidos' },
-        },
-        {
-          path: 'reports',
-          name: 'sales-reports',
-          component: () => import('../views/admin/SalesReports.vue'),
-          meta: { title: 'Relatórios' },
-        },
-        // Itens do menu de perfil
-        {
-          path: 'profile',
-          name: 'admin-profile',
-          component: () => import('../views/admin/AdminProfile.vue'),
-          meta: { title: 'Meu perfil' },
-        },
-        {
-          path: 'settings',
-          name: 'admin-settings',
-          component: () => import('../views/admin/AdminSettings.vue'),
-          meta: { title: 'Configurações' },
-        },
-      ],
-    },
+    // Aberto a qualquer visitante: cada um só vê os exemplos e os próprios pedidos
+    { path: '/admin', component: AdminLayout, children: PANEL_ROUTES },
   ],
 
   // Topo em rota nova, posição salva no voltar/avançar, âncora quando houver. O window.scrollTo do
@@ -157,51 +141,15 @@ const router = createRouter({
 
 // Proteção de rotas
 router.beforeEach((to, from, next) => {
-  const userStore = useUserStore();
-  const adminStore = useAdminStore();
-
-  // Verificar rotas admin
-  if (to.meta.requiresAdmin) {
-    if (!adminStore.isAuthenticated || !adminStore.isAdmin) {
-      next('/admin/login');
-      return;
-    }
-    next();
+  if (to.name === 'payment' && useCartStore().itemCount === 0) {
+    useToastStore().show({ message: 'Seu carrinho está vazio.', variant: 'info' });
+    next('/cart');
     return;
   }
 
-  // Pagamento: exige sessão e carrinho com itens (§5.6)
-  if (to.name === 'payment') {
-    if (!userStore.isAuthenticated) {
-      next({ path: '/login', query: { redirect: '/payment' } });
-      return;
-    }
-    if (useCartStore().itemCount === 0) {
-      useToastStore().show({ message: 'Seu carrinho está vazio.', variant: 'info' });
-      next('/cart');
-      return;
-    }
-  }
-
-  // Confirmação: exige um pedido feito (§5.7)
-  if (to.name === 'confirmation') {
-    const hasOrder = userStore.orderHistory.some((order) => order.id === userStore.lastOrderId);
-    if (!hasOrder) {
-      next('/menu');
-      return;
-    }
-  }
-
-  // Cadastro com sessão aberta: a conta nova substituiria a da sessão. Vai para o destino
-  // do `?redirect=` (só caminhos internos) ou para o perfil
-  if (to.meta.guestOnly && userStore.isAuthenticated) {
-    next(safeRedirect(to.query.redirect) ?? '/profile');
-    return;
-  }
-
-  // Verifica rotas de usuários normais: depois do login, a pessoa volta para onde ia
-  if (to.meta.requiresAuth && !userStore.isAuthenticated) {
-    next({ path: '/login', query: { redirect: to.fullPath } });
+  // Só o número: a lista não fica no navegador, e a tela busca o pedido
+  if (to.name === 'confirmation' && useOrdersStore().lastOrderId === null) {
+    next('/menu');
     return;
   }
 

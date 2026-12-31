@@ -1,0 +1,61 @@
+// Pedidos de exemplo do painel, com os itens no formato dos pedidos do servidor e os preços do cardápio
+export const EXAMPLE_ORDERS = [
+  {
+    id: 1,
+    customerName: 'João da Silva',
+    status: 'pending',
+    paymentMethod: 'pix',
+    total: 56.99,
+    items: [
+      {
+        productId: 2,
+        category: 'foods',
+        name: 'Smash Burger',
+        unitPrice: 26,
+        quantity: 2,
+        removedIngredients: ['Tomate'],
+        additionals: [{ name: 'Bacon', price: 3.5, quantity: 1 }],
+        observation: 'Cortar ao meio',
+      },
+      {
+        productId: 2,
+        category: 'drinks',
+        name: 'Coca Cola Lata',
+        unitPrice: 4.99,
+        quantity: 1,
+        removedIngredients: [],
+        additionals: [],
+        observation: '',
+      },
+    ],
+  },
+  {
+    id: 2,
+    customerName: 'Maria de Souza',
+    status: 'preparing',
+    paymentMethod: 'credit',
+    total: 32.89,
+    items: [
+      {
+        productId: 3,
+        category: 'foods',
+        name: 'Veggie Burger',
+        unitPrice: 24.9,
+        quantity: 1,
+        removedIngredients: [],
+        additionals: [],
+        observation: '',
+      },
+      {
+        productId: 3,
+        category: 'drinks',
+        name: 'Suco de Abacaxi',
+        unitPrice: 7.99,
+        quantity: 1,
+        removedIngredients: [],
+        additionals: [],
+        observation: '',
+      },
+    ],
+  },
+];

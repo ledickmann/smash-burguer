@@ -1,6 +1,6 @@
 // Carrinho no M3 (docs/direcoes/desenho/carrinho-pagamento.md, §5.1 a §5.5 e §9): o h1, a região da
 // lista nomeada por um h2 escondido, um item de lista segmentada por linha (miniatura M3Foto na forma
-// da categoria), o resumo com os CTAs de quem entrou e do visitante e o EmptyState. Remover tira na
+// da categoria), o resumo com o CTA e o EmptyState. Remover tira na
 // hora e oferece "Desfazer" no aviso; o "Desfazer" devolve o item à mesma posição e o foco ao
 // "Remover" dele (§5.2 e §8, "Lógica"). O AppToast não é montado aqui: a ação roda pela store.
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,6 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import CartView from '@/views/CartView.vue';
 import { useCartStore } from '@/stores/cart';
 import { useToastStore } from '@/stores/toast';
-import { useUserStore } from '@/stores/userStore';
 
 const Blank = { template: '<div />' };
 
@@ -40,17 +39,16 @@ afterEach(() => {
   wrapper = undefined;
 });
 
-async function montarCarrinho({ itens = [BURGER, COCA, SORVETE], logado = true } = {}) {
+async function montarCarrinho({ itens = [BURGER, COCA, SORVETE] } = {}) {
   localStorage.clear();
   const pinia = createPinia();
   setActivePinia(pinia);
-  if (logado) useUserStore().setUser({ firstName: 'Maria', email: 'maria@example.com' });
   const carrinho = useCartStore();
   itens.forEach((item) => carrinho.addItem({ ...item }));
 
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['/', '/cart', '/menu', '/payment', '/login', '/register'].map((path) => ({ path, component: Blank })),
+    routes: ['/', '/cart', '/menu', '/payment'].map((path) => ({ path, component: Blank })),
   });
   await router.push('/cart');
 
@@ -193,30 +191,25 @@ describe('CartView (Carrinho do Material 3)', () => {
     expect(wrapper.find('.cart-page__lista').exists()).toBe(false);
   });
 
-  it('logado: "Finalizar pedido" para /payment e "Continuar comprando" para /menu, no resumo', async () => {
-    await montarCarrinho();
-    const resumo = wrapper.find('.order-summary.cart-page__resumo');
-    expect(resumo.exists()).toBe(true);
-    const links = resumo.findAll('.order-summary__cta a');
-    expect(links.map((link) => [link.text(), link.attributes('href')])).toEqual([
-      ['Finalizar pedido', '/payment'],
-      ['Continuar comprando', '/menu'],
-    ]);
-    expect(links[0].classes()).toEqual(expect.arrayContaining(['m3-botao--filled', 'btn--lg', 'btn--block']));
-    expect(links[1].classes()).toEqual(expect.arrayContaining(['m3-botao--texto', 'btn--block']));
+  it.each([
+    ['no carrinho', () => removers()[0].element, () => wrapper.find('h1').element],
+    ['fora dele', () => document.body, () => document.body],
+  ])('quando o pedido enviado esvazia o carrinho, com o foco %s, o foco não se perde', async (_, antes, depois) => {
+    const { carrinho } = await montarCarrinho();
+    antes().focus();
+    carrinho.clearCart();
+    await flushPromises();
+
+    expect(focado()).toBe(depois());
   });
 
-  it('visitante: o aviso, "Entrar e finalizar" e "Criar conta", voltando ao pagamento', async () => {
-    await montarCarrinho({ logado: false });
-    const resumo = wrapper.find('.cart-page__resumo');
-    expect(resumo.find('.cart-page__notice').text()).toBe('Entre para finalizar seu pedido.');
-    const links = resumo.findAll('.order-summary__cta a');
-    expect(links.map((link) => [link.text(), link.attributes('href')])).toEqual([
-      ['Entrar e finalizar', '/login?redirect=/payment'],
-      ['Criar conta', '/register?redirect=/payment'],
-    ]);
-    expect(links[0].classes()).toContain('m3-botao--filled');
-    expect(links[1].classes()).toContain('m3-botao--tonal');
+  it('um botão só no resumo: "Finalizar pedido", direto para o pagamento', async () => {
+    await montarCarrinho();
+    const cta = wrapper.find('.order-summary.cart-page__resumo .order-summary__cta');
+    const links = cta.findAll('a, button');
+    expect(links.map((link) => [link.text(), link.attributes('href')])).toEqual([['Finalizar pedido', '/payment']]);
+    expect(links[0].classes()).toEqual(expect.arrayContaining(['m3-botao--filled', 'btn--lg', 'btn--block']));
+    expect(cta.text()).toBe('Finalizar pedido');
   });
 
   it('carrinho vazio: o EmptyState com "Ver cardápio", sem a bandeja nem o resumo', async () => {

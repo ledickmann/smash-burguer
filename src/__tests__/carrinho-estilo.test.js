@@ -23,6 +23,7 @@ const PARCIAIS = {
   formas: 'components/_payment-method-picker.scss',
   confirmacao: 'pages/_confirmation.scss',
   movimento: 'base/_motion.scss',
+  tokens: 'base/_tokens.scss',
 };
 const DESDE_SM = '@media (min-width: 480px)';
 const DESDE_MD = '@media (min-width: 768px)';
@@ -108,10 +109,8 @@ const xs = 'var(--m3-forma-xs)';
 
 describe('token e mixin novos (§8)', () => {
   it('a reserva de um aviso (toast) é um token de layout, medido na captura', () => {
-    // Pelo lerTokens: um "--m3-…:" escrito aqui contaria na busca dos papéis fora dos tokens (§13.2).
     // Medido em 390: o aviso tem de 72 a 92 px (3 linhas); com o anel de 5 px do foco e um vão, 104 px
-    const { tokens: declarados } = lerTokens(tokens);
-    expect(declarados.get('m3-toast-reserva')).toBe('6.5rem');
+    expect(valor(css.tokens, ':root', '--m3-toast-reserva')).toBe('6.5rem');
   });
 
   it('o mixin altura-min existe em _breakpoints.scss, ao lado do up() e do below()', () => {
@@ -165,8 +164,6 @@ describe('Carrinho (§3, §5.2 a §5.4)', () => {
     expect(valor(css.carrinho, '.cart-page__resumo', 'box-shadow')).toBeUndefined();
     expect(valor(css.carrinho, '.cart-page__resumo', 'position', DESDE_LG)).toBe('sticky');
     expect(valor(css.carrinho, '.cart-page__resumo', 'top', DESDE_LG)).toBe('calc(var(--navbar-h) + var(--space-5))');
-    expect(valor(css.carrinho, '.cart-page__notice', 'color')).toBe('var(--m3-on-surface-variant)');
-    expect(valor(css.carrinho, '.cart-page__notice', 'font-size')).toBe('var(--m3-body-m)');
   });
 
   it('o item: lowest, cantos 20/4 pela posição, sem borda entre itens', () => {
@@ -249,7 +246,7 @@ describe('Pagamento (§5.6 e §5.8)', () => {
     expect(valor(css.pagamento, '.payment-page__sections', 'gap')).toBe('var(--space-5)');
   });
 
-  it('o aviso sem endereço: aviso sobre aviso-container, canto 16, com borda nos modos de contraste', () => {
+  it('o aviso de demonstração: aviso sobre aviso-container, canto 16, com borda nos modos de contraste', () => {
     expect(valor(css.pagamento, '.payment-page__aviso', 'background')).toBe('var(--m3-aviso-container)');
     expect(valor(css.pagamento, '.payment-page__aviso', 'color')).toBe('var(--m3-aviso)');
     expect(valor(css.pagamento, '.payment-page__aviso', 'border-radius')).toBe('var(--m3-forma-l)');
@@ -381,10 +378,6 @@ describe('pares do Carrinho e do Pagamento (§8)', () => {
     ['m3-primary', 'm3-surface-container-low', undefined, 4.5, 5.82],
     ['m3-primary', 'm3-camada-primary-pressionada', 'm3-surface-container-low', 4.5, 5.07],
     ['m3-secondary', 'm3-surface-container-low', undefined, 3, 5.83],
-    ['m3-secondary', 'm3-aviso-container', undefined, 3, 4.99],
-    ['m3-primary', 'm3-aviso-container', undefined, 3, 4.98],
-    ['m3-primary-hover', 'm3-aviso-container', undefined, 3, 4.13],
-    ['m3-primary-pressed', 'm3-aviso-container', undefined, 3, 3.94],
     ['m3-error', 'm3-surface-container-lowest', undefined, 4.5, 6.46],
     ['m3-primary', 'm3-secondary-container', undefined, 3, 4.98],
     ['m3-primary', 'm3-secondary-container-pressed', undefined, 3, 4.28],
@@ -393,7 +386,7 @@ describe('pares do Carrinho e do Pagamento (§8)', () => {
     ['m3-outline', 'm3-surface-container-low', undefined, 3, 4.06],
   ];
 
-  it('são 13, no grupo PARES_CARRINHO, todos em PARES', () => {
+  it('são 9, no grupo PARES_CARRINHO, todos em PARES', () => {
     expect(PARES_CARRINHO).toHaveLength(ESPERADOS.length);
     for (const par of PARES_CARRINHO) expect(PARES).toContain(par);
   });

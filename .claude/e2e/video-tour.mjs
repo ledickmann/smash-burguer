@@ -4,15 +4,12 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
+import { simularSupabase } from './supabase-simulado.mjs';
 
 const BASE = 'http://localhost:4173/smash-burguer/';
 const MODE = process.argv[2] || 'celular';
 const OUT = './video';
 fs.mkdirSync(`${OUT}/${MODE}`, { recursive: true });
-
-// Conta fictícia já cadastrada e admin fictício, criado à mão na chave `admin` como no site publicado
-const USER = { firstName: 'Maria', lastName: 'Silva', email: 'maria@example.com', password: 'senha123', dateOfBirth: '1990-05-10', phone: '47999999999', CEP: '88370000', address: { street: 'Rua Beira da Praia', neighborhood: 'Centro', city: 'Navegantes', state: 'SC' } };
-const ADMIN = { firstName: 'Ana', lastName: 'Costa', email: 'admin@example.com', password: 'painel123', role: 'admin' };
 
 // Indicador de toque/cursor e legenda: só para o vídeo, não fazem parte do site
 const OVERLAY = () => {
@@ -51,13 +48,13 @@ const SCALE = isPhone ? 2 : 1;
 const ctx = await browser.newContext(isPhone
   ? { viewport: VIEW, deviceScaleFactor: SCALE, isMobile: true, hasTouch: true }
   : { viewport: VIEW });
-await ctx.addInitScript(([u, a]) => {
+// O tempo de resposta do servidor de verdade, para o "Enviando pedido…" aparecer
+await simularSupabase(ctx, { atraso: 400 });
+await ctx.addInitScript(() => {
   if (sessionStorage.getItem('__seed')) return;
   localStorage.clear();
-  localStorage.setItem('smash-burger:account', u);
-  localStorage.setItem('admin', a);
   sessionStorage.setItem('__seed', '1');
-}, [JSON.stringify(USER), JSON.stringify(ADMIN)]);
+});
 await ctx.addInitScript(OVERLAY);
 const page = await ctx.newPage();
 
@@ -67,6 +64,19 @@ const caption = (text) => page.evaluate((t) => window.__caption?.(t), text);
 // As categorias do Cardápio são rádios nativos escondidos (etapa 6): o toque e o clique vão no rótulo
 const pilula = (nome) => page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: nome, exact: true });
 const categoria = (nome) => page.locator('.category-tabs__opcao', { has: page.getByRole('radio', { name: nome, exact: true }) });
+// A cena do plano: o pedido no painel, o status novo e a volta ao lado do cliente
+const ladoDoDono = async () => {
+  await press(page.getByRole('link', { name: 'Ver como o dono recebe' }));
+  await wait(1800);
+  await caption('O pedido, do lado do dono');
+  await wait(1600);
+  await press(page.getByRole('button', { name: 'Atualizar status' }).first());
+  await wait(2000);
+  await press(page.getByRole('link', { name: 'Ver como cliente' }).first());
+  await wait(1200);
+  await caption('E o andamento, do lado do cliente');
+  await wait(2200);
+};
 const press = async (locator) => {
   await locator.scrollIntoViewIfNeeded();
   await wait(250);
@@ -88,7 +98,6 @@ const scrollTour = async (step, pause) => {
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
   await wait(1200);
 };
-const go = async (hash) => { await page.evaluate((h) => { location.hash = h; }, hash); await wait(700); await page.waitForLoadState('networkidle'); };
 
 await page.goto(BASE + '#/');
 await page.waitForLoadState('networkidle');
@@ -180,21 +189,14 @@ if (isPhone) {
   await wait(1400);
   await scrollBy(700, 1300);
 
-  // 6. Entrar e finalizar
-  await press(page.getByRole('link', { name: 'Entrar e finalizar' }).or(page.getByRole('button', { name: 'Entrar e finalizar' })));
+  // 6. Pagamento, sem conta → confirmação → Meus pedidos
+  await press(page.getByRole('link', { name: 'Finalizar pedido' }));
   await wait(1200);
-  await caption('Login (volta para o pagamento)');
-  await press(page.locator('#email'));
-  await page.keyboard.type(USER.email, { delay: 55 });
-  await press(page.locator('#password'));
-  await page.keyboard.type(USER.password, { delay: 70 });
-  await wait(400);
-  await press(page.getByRole('button', { name: 'Entrar', exact: true }));
-  await wait(2200);
-
-  // 7. Pagamento → confirmação
-  await caption('Pagamento');
+  await caption('Pagamento, sem conta');
   await wait(1500);
+  await press(page.locator('#customerName'));
+  await page.keyboard.type('Ana', { delay: 120 });
+  await wait(500);
   await scrollBy(450, 1200);
   await press(page.locator('label', { hasText: 'PIX' }));
   await wait(1000);
@@ -203,8 +205,7 @@ if (isPhone) {
   await wait(2400);
   await caption('Pedido confirmado');
   await wait(2000);
-  await scrollBy(450, 1600);
-  await wait(800);
+  await ladoDoDono();
 } else {
   // 1. Home
   await caption('Home');
@@ -242,26 +243,17 @@ if (isPhone) {
   await caption('Carrinho');
   await wait(2200);
 
-  // 4. Admin
-  await go('#/admin/login');
-  await caption('Painel administrativo');
+  // 4. Pagamento e o lado do dono
+  await press(page.getByRole('link', { name: 'Finalizar pedido' }));
   await wait(1200);
-  await press(page.locator('#email'));
-  await page.keyboard.type(ADMIN.email, { delay: 50 });
-  await press(page.locator('#password'));
-  await page.keyboard.type(ADMIN.password, { delay: 60 });
-  await press(page.getByRole('button', { name: 'Entrar', exact: true }));
-  await wait(2600);
-  for (const name of ['Produtos', 'Pedidos', 'Relatórios']) {
-    await press(page.getByRole('link', { name, exact: true }));
-    await wait(1800);
-  }
-  await press(page.getByRole('link', { name: 'Produtos', exact: true }));
-  await wait(900);
-  await press(page.getByRole('button', { name: 'Novo produto' }));
-  await wait(1800);
-  await page.keyboard.press('Escape');
-  await wait(1200);
+  await caption('Pagamento sem conta');
+  await press(page.locator('label', { hasText: 'PIX' }));
+  await wait(800);
+  await press(page.getByRole('button', { name: /^Confirmar pedido/ }));
+  await wait(2400);
+  await caption('Pedido confirmado');
+  await wait(1600);
+  await ladoDoDono();
 }
 
 await wait(600);

@@ -144,10 +144,10 @@ describe('HomeView (Home do Material 3 na produção)', () => {
     expect(adicionais.find('a[href="/menu"]').exists()).toBe(true);
   });
 
-  it('a nav Principal tem Início, Cardápio e Entrar, e o carrinho tem o nome do contador', async () => {
+  it('a nav Principal tem Início, Cardápio e Pedidos, e o carrinho tem o nome do contador', async () => {
     await montarHome();
     const nav = wrapper.find('nav[aria-label="Principal"]');
-    expect(nav.findAll('a').map((a) => a.text())).toEqual(['Início', 'Cardápio', 'Entrar']);
+    expect(nav.findAll('a').map((a) => a.text())).toEqual(['Início', 'Cardápio', 'Pedidos']);
     expect(nav.find('a[aria-current="page"]').text()).toBe('Início');
     expect(wrapper.find('a[href="/cart"]').attributes('aria-label')).toBe('Carrinho, vazio');
   });

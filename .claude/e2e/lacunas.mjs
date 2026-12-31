@@ -1,9 +1,9 @@
 // Verificação das lacunas apontadas pela revisão (uma checagem por lacuna corrigida).
 import { chromium } from 'playwright';
+import { pedido, simularSupabase, visitante } from './supabase-simulado.mjs';
 const BASE = 'http://localhost:4173/smash-burguer/';
-const USER = { firstName: 'Maria', lastName: 'Silva', email: 'maria@example.com', password: 'senha123', CEP: '88370000', address: { street: 'Rua Beira da Praia', neighborhood: 'Centro', city: 'Navegantes', state: 'SC' } };
-const ORDER = { id: 1001, date: '2026-10-17T22:15:00.000Z', status: 'Recebido', paymentMethod: 'PIX', total: 29.49, address: USER.address, items: [{ productId: 1, category: 'foods', name: 'Cheese Bacon', image: '/images/foods/cheese-bacon', unitPrice: 29.49, quantity: 1, removedIngredients: ['Tomate'], additionals: [{ name: 'Bacon', price: 3.5, quantity: 1 }], observation: '' }] };
-const SESSION = { user: USER, isAuthenticated: true, orderHistory: [ORDER], lastOrderId: 1001, nextOrderId: 1002 };
+const LANCHE = { productId: 1, category: 'foods', quantity: 1, removedIngredients: ['Tomate'], additionals: [{ name: 'Bacon', quantity: 1 }] };
+const CART = { items: pedido(1, [LANCHE]).items };
 let failures = 0;
 const check = (c, l, x = '') => { if (!c) failures++; console.log(`${c ? '  ✓' : '  ✗'} ${l}${x ? ` — ${x}` : ''}`); };
 const browser = await chromium.launch();
@@ -61,15 +61,17 @@ for (const reduce of [true, false]) {
 }
 
 // 3. O menu mobile da Brasa saiu (SPEC-material §5.1): a toolbar do M3 não tem menu nem trava a rolagem
-// 4. Guard genérico: /profile sem sessão vai para /login, com o redirect de volta para o perfil
-console.log('=== §10.6 guard do perfil');
+// 4. Sem conta: /profile leva a "Meus pedidos", sem query, e /payment abre só com itens no carrinho
+console.log('=== §10.6 rotas sem conta');
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await simularSupabase(ctx);
+  await seed(ctx, { 'smash-burger:cart:v1': CART });
   const page = await ctx.newPage();
   await go(page, '#/profile');
-  check(page.url().endsWith('#/login?redirect=/profile'), '/profile sem sessão → /login?redirect=/profile', page.url());
+  check(page.url().endsWith('#/orders'), '/profile → /orders, sem query', page.url());
   await go(page, '#/payment');
-  check(page.url().includes('#/login?redirect=/payment') || page.url().includes('redirect=%2Fpayment'), '/payment sem sessão continua com ?redirect=/payment', page.url());
+  check(page.url().endsWith('#/payment') && await page.locator('.payment-page').count() === 1, '/payment com itens abre sem conta', page.url());
   await ctx.close();
 }
 
@@ -77,7 +79,8 @@ console.log('=== §10.6 guard do perfil');
 console.log('=== §5.7 / §8 / §2.5');
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  await seed(ctx, { 'smash-burger:session': SESSION, 'smash-burger:account': USER });
+  await simularSupabase(ctx, { pedidos: [pedido(1001, [LANCHE])] });
+  await seed(ctx, { ...visitante(), 'smash-burger:orders': { lastOrderId: 1001, pending: null } });
   const page = await ctx.newPage();
   await go(page, '#/confirmation');
   // Desenho do Carrinho, §5.9: a faixa de estado tem padding --space-5 (24px), e o card de 32 saiu
@@ -89,27 +92,24 @@ console.log('=== §5.7 / §8 / §2.5');
 }
 for (const reduce of [false, true]) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: reduce ? 'reduce' : 'no-preference' });
-  await seed(ctx, { 'smash-burger:account': USER });
+  await simularSupabase(ctx, { atraso: 5000 });
+  await seed(ctx, { 'smash-burger:cart:v1': CART });
   const page = await ctx.newPage();
-  await go(page, '#/login');
-  await page.fill('#email', USER.email);
-  await page.fill('#password', USER.password);
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await go(page, '#/payment');
+  await page.locator('label.payment-option', { hasText: 'PIX' }).click();
+  await page.getByRole('button', { name: /Confirmar pedido/ }).click();
   await page.waitForTimeout(150);
   const sp = await page.evaluate(() => { const s = document.querySelector('.btn__spinner'); const cs = s && getComputedStyle(s); return s && { tag: s.tagName, radius: cs.borderRadius, anim: cs.animationName.replace(/-[0-9a-f]{8}$/, ''), text: s.closest('button').textContent.trim() }; });
-  await page.screenshot({ path: `./shots/lacunas/login-loading-${reduce ? 'reduzido' : 'normal'}.png`, clip: await page.locator('form button[type=submit]').boundingBox() });
-  check(sp && sp.tag === 'svg' && sp.radius === '0px' && (reduce ? sp.anim === 'none' : sp.anim === 'btn-spin') && sp.text === 'Entrando…', `spinner em SVG, sem raio, ${reduce ? 'parado' : 'girando'}, texto "Entrando…"`, JSON.stringify(sp));
+  await page.screenshot({ path: `./shots/lacunas/enviando-${reduce ? 'reduzido' : 'normal'}.png`, clip: await page.locator('.order-summary__cta button').boundingBox() });
+  check(sp && sp.tag === 'svg' && sp.radius === '0px' && (reduce ? sp.anim === 'none' : sp.anim === 'btn-spin') && sp.text === 'Enviando pedido…', `spinner em SVG, sem raio, ${reduce ? 'parado' : 'girando'}, texto "Enviando pedido…"`, JSON.stringify(sp));
   await ctx.close();
 }
 {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await seed(ctx, { 'smash-burger:admin-session': { admin: { firstName: 'Admin', lastName: 'User', role: 'admin' }, isAuthenticated: true } });
   const page = await ctx.newPage();
   await go(page, '#/admin');
-  const kpis = await page.evaluate(() => [...document.querySelectorAll('.kpi__value')].map((k) => k.textContent.trim()));
   const nav = await page.evaluate(() => [...document.querySelectorAll('.admin-sidebar__item')].map((a) => a.textContent.trim()));
-  check(kpis[0] === 'R$ 12.450,00' && kpis[2] === 'R$ 38,42', 'KPIs em reais via formatPrice', kpis.join(' | '));
-  check(nav[0] === 'Painel' && !nav.includes('Dashboard'), 'sidebar: "Painel" no lugar de "Dashboard"', nav.join(' | '));
+  check(page.url().endsWith('#/admin/orders') && nav.join() === 'Pedidos,Voltar para a loja', 'o painel abre sem login, só com a tela Pedidos', nav.join(' | '));
   const toggle = await page.getByRole('button', { name: 'Alternar menu' }).isVisible();
   const side = await page.evaluate(() => getComputedStyle(document.querySelector('.admin-sidebar')).display);
   check(!toggle && side !== 'none', '1440: sidebar fixa, sem botão de esconder', `toggle=${toggle} sidebar=${side}`);

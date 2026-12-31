@@ -1,16 +1,24 @@
 /* global process */
 // §13.7: peso da Home em 390 até networkidle sem rolar, LCP e imagens servidas.
 // Confere (SPEC-material §1.1, item 9, e §13.7): a Home em 390 transfere ≤ 1,5 MB, com a Roboto; a
-// foto do hero (fetchpriority="high") é a LCP da Home; toda <img> tem width e height.
+// foto do hero (fetchpriority="high") é a LCP da Home; toda <img> tem width e height. A Home, o Cardápio e o
+// Carrinho não baixam a biblioteca do Supabase nem o chamam; "Meus pedidos" de quem já pediu é o controle.
 import { chromium } from 'playwright';
+import { pedido, simularSupabase, visitante } from './supabase-simulado.mjs';
 const BASE = 'http://localhost:4173/smash-burguer/';
 const LIMITE = 1.5 * 1024 * 1024;
 let failures = 0;
 const check = (c, l, x = '') => { if (!c) failures++; console.log(`${c ? '  ✓' : '  ✗'} ${l}${x ? ` — ${x}` : ''}`); };
 const browser = await chromium.launch();
-for (const [w, route] of [[390, '#/'], [1440, '#/'], [390, '#/menu']]) {
+const ITENS = [{ productId: 1, category: 'foods', quantity: 1 }];
+const CARRINHO = { 'smash-burger:cart:v1': { items: pedido(1, ITENS).items } };
+for (const [w, route, dados = {}] of [[390, '#/'], [1440, '#/'], [390, '#/menu'], [390, '#/cart', CARRINHO], [390, '#/orders', visitante()]]) {
   const ctx = await browser.newContext({ viewport: { width: w, height: w === 390 ? 844 : 900 }, deviceScaleFactor: w === 390 ? 3 : 1 });
+  const servidor = await simularSupabase(ctx, { pedidos: [pedido(1001, ITENS)] });
+  await ctx.addInitScript((itens) => { for (const [k, v] of Object.entries(itens)) localStorage.setItem(k, JSON.stringify(v)); }, dados);
   const page = await ctx.newPage();
+  const scripts = [];
+  page.on('response', (r) => { if (r.request().resourceType() === 'script') scripts.push(r.text().catch(() => '')); });
   const cdp = await ctx.newCDPSession(page);
   await cdp.send('Network.enable');
   let bytes = 0;
@@ -47,6 +55,9 @@ for (const [w, route] of [[390, '#/'], [1440, '#/'], [390, '#/menu']]) {
   console.log('    LCP:', info.lcp, `${info.lcpMs}ms`);
   console.log('    img sem width/height:', info.semDimensoes.length ? info.semDimensoes : 'nenhuma');
   if (route === '#/') console.log('    imgs:', info.lazy.slice(0, 6).join(' | '));
+  const comBiblioteca = (await Promise.all(scripts)).filter((codigo) => codigo.includes('GoTrueClient')).length;
+  const pedeAoServidor = route === '#/orders';
+  check(comBiblioteca === (pedeAoServidor ? 1 : 0) && servidor.chamadas.length > 0 === pedeAoServidor, pedeAoServidor ? `${route} ${w}: controle — quem já pediu baixa a biblioteca e chama o servidor` : `${route} ${w}: sem a biblioteca do Supabase e sem chamada ao servidor`, `${comBiblioteca} arquivo(s), ${servidor.chamadas.length} chamada(s)`);
   check(info.semDimensoes.length === 0, `${route} ${w}: toda <img> com width e height`);
   if (route === '#/') {
     check(info.lcpHero, `${route} ${w}: a foto do hero (fetchpriority="high") é a LCP`, info.lcp);

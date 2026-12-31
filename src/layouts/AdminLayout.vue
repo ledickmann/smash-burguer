@@ -18,9 +18,16 @@
       ref="sidebarRef"
       :closable="!isDesktop"
       @close="closeSidebar({ returnFocus: true })"
+      @navigate="leaveSidebar"
     />
 
     <main id="conteudo" ref="mainRef" class="admin-main" tabindex="-1" :inert="gavetaAberta || undefined">
+      <p class="admin-faixa">
+        <span class="admin-faixa__icone" aria-hidden="true">
+          <font-awesome-icon :icon="['fas', 'circle-info']" />
+        </span>
+        {{ PANEL_NOTICE }}
+      </p>
       <RouterView />
     </main>
   </div>
@@ -30,6 +37,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useScrollLock } from "@/composables/useScrollLock";
+import { PANEL_NOTICE } from "@/utils/painelDemo";
 import SidebarAdmin from "@/components/admin/layout/SidebarAdmin.vue";
 import TheNavbarAdmin from "@/components/admin/layout/TheNavbarAdmin.vue";
 
@@ -95,17 +103,17 @@ const handleMediaChange = (event) => {
 
 // A gaveta fecha ao trocar de rota. Se o foco estava nela, ele vai ao main depois do flush (com o
 // inert já fora): na troca só de query, o afterEach do router não move o foco, e ele cairia no body
-watch(
-  () => route.fullPath,
-  async () => {
-    if (!gavetaAberta.value) return;
-    const focoNaGaveta = sidebarRef.value?.$el?.contains(document.activeElement) ?? false;
-    closeSidebar();
-    if (!focoNaGaveta) return;
-    await nextTick();
-    mainRef.value?.focus({ preventScroll: true });
-  }
-);
+const leaveSidebar = async () => {
+  if (!gavetaAberta.value) return;
+  const focoNaGaveta = sidebarRef.value?.$el?.contains(document.activeElement) ?? false;
+  closeSidebar();
+  if (!focoNaGaveta) return;
+  await nextTick();
+  mainRef.value?.focus({ preventScroll: true });
+};
+
+// O link da tela atual não muda a rota: a sidebar também chama o leaveSidebar
+watch(() => route.fullPath, leaveSidebar);
 
 onMounted(() => {
   document.addEventListener("keydown", handleKeydown);

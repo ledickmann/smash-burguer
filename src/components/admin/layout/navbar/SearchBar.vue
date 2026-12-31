@@ -1,6 +1,6 @@
 <template>
   <div class="navbar-search" role="search">
-    <label for="busca-admin" class="visually-hidden">Buscar produtos e pedidos</label>
+    <label for="busca-admin" class="visually-hidden">{{ label }}</label>
     <font-awesome-icon :icon="['fas', 'magnifying-glass']" class="navbar-search__icon" aria-hidden="true" />
     <input
       id="busca-admin"
@@ -18,6 +18,10 @@
 import { ref, watch } from "vue";
 
 const props = defineProps({
+  label: {
+    type: String,
+    required: true,
+  },
   placeholder: {
     type: String,
     default: "Buscar…",

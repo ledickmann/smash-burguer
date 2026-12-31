@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,23 +20,31 @@ const semComentarios = (texto) =>
     .map((linha) => linha.replace(/(^|\s)#.*$/, ''))
     .join('\n');
 
-const workflow = ler('.github/workflows/deploy.yml');
-const [topo, jobsTexto] = semComentarios(workflow).split(/^jobs:[ \t]*$/m);
-// Cada job começa numa linha com dois espaços de recuo, o nome e dois-pontos
-const jobs = Object.fromEntries(
-  jobsTexto
-    .split(/^(?= {2}[\w-]+:[ \t]*$)/m)
-    .filter((bloco) => /^ {2}[\w-]+:/.test(bloco))
-    .map((bloco) => [bloco.match(/^ {2}([\w-]+):/)[1], bloco]),
-);
+const lerWorkflow = (nome) => {
+  const workflow = ler(`.github/workflows/${nome}`);
+  const [topo, jobsTexto] = semComentarios(workflow).split(/^jobs:[ \t]*$/m);
+  // Cada job começa numa linha com dois espaços de recuo, o nome e dois-pontos
+  const jobs = Object.fromEntries(
+    jobsTexto
+      .split(/^(?= {2}[\w-]+:[ \t]*$)/m)
+      .filter((bloco) => /^ {2}[\w-]+:/.test(bloco))
+      .map((bloco) => [bloco.match(/^ {2}([\w-]+):/)[1], bloco]),
+  );
+  return { topo, jobs, usos: (workflow.match(/^\s*(?:-\s+)?uses:.*$/gm) ?? []).map((uso) => uso.trim()) };
+};
 
-describe('workflow de deploy', () => {
-  it('fixa cada action pelo SHA do commit, com a versão em comentário', () => {
-    const usos = workflow.match(/^\s*(?:-\s+)?uses:.*$/gm) ?? [];
+const { topo, jobs, usos } = lerWorkflow('deploy.yml');
+
+describe('workflows', () => {
+  it.each(readdirSync(`${RAIZ}.github/workflows`))('%s fixa cada action pelo SHA do commit, com a versão em comentário', (nome) => {
+    const { usos } = lerWorkflow(nome);
 
     expect(usos).not.toHaveLength(0);
     expect(usos.filter((uso) => !/uses: [\w.-]+\/[\w.-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(uso))).toEqual([]);
   });
+});
+
+describe('workflow de deploy', () => {
 
   it('dá escrita só ao job deploy, e o build não guarda o token', () => {
     expect(topo).toMatch(/^permissions:\n {2}contents: read\n(?! {2}\S)/m);
@@ -53,6 +61,32 @@ describe('workflow de deploy', () => {
     // Com a versão na linha de comando (corepack yarn@x.y.z), o Corepack não confere o hash
     expect(Object.values(jobs).join('')).not.toMatch(/corepack\s+yarn@/);
     expect(jobs.build).toMatch(/^ {8}run: corepack yarn install --immutable --check-cache$/m);
+  });
+});
+
+describe('workflow do vigia', () => {
+  const vigia = lerWorkflow('vigia-servidor.yml');
+  const job = Object.values(vigia.jobs).join('');
+
+  it('roda todo dia, fora da hora cheia, e também à mão', () => {
+    const [, minuto, resto] = vigia.topo.match(/^ {4}- cron: '(\d+) (.+)'$/m);
+
+    expect(Number(minuto)).toBeGreaterThan(0);
+    expect(resto).toBe('10 * * *');
+    expect(vigia.topo).toMatch(/^ {2}workflow_dispatch:$/m);
+  });
+
+  it('só roda na main, só lê e não guarda o token', () => {
+    expect(Object.keys(vigia.jobs)).toHaveLength(1);
+    expect(job).toMatch(/^ {4}if: github\.ref == 'refs\/heads\/main'$/m);
+    expect(vigia.topo).toMatch(/^permissions:\n {2}contents: read\n(?! {2}\S)/m);
+    expect(job).not.toMatch(/permissions:|:\s*write\b|secrets\./);
+    expect(job).toMatch(/^ {10}persist-credentials: false$/m);
+  });
+
+  it('usa as mesmas actions do deploy e só o Node, sem instalar nada', () => {
+    expect(vigia.usos.filter((uso) => !usos.includes(uso))).toEqual([]);
+    expect(job.match(/^\s*run:.*$/gm).map((linha) => linha.trim())).toEqual(['run: node scripts/vigia-servidor.mjs']);
   });
 });
 
@@ -127,5 +161,41 @@ describe.skipIf(!GIT)('.gitignore', () => {
     const rastreados = git(RAIZ, ['ls-files', '-z']).stdout.split('\0').filter(Boolean);
     expect(rastreados).not.toHaveLength(0);
     expect(ignorados(rastreados)).toEqual([]);
+  });
+});
+
+// O repositório é público. A chave sb_publishable_ pode ficar no código; a secreta e os tokens, não.
+// O formato inteiro, e não a menção: o PLAN.md cita os dois prefixos
+const SEGREDOS = 'sb_secret_[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}';
+
+const arquivosComSegredo = (pasta) => {
+  const r = git(pasta, ['grep', '-lIE', '-e', SEGREDOS]);
+  if (r.status !== 0 && r.status !== 1) throw new Error(`git grep falhou: ${r.stderr}`);
+  return r.stdout.split('\n').filter(Boolean);
+};
+
+describe.skipIf(!GIT)('segredos do Supabase', () => {
+  it('nenhum arquivo versionado tem chave secreta nem token', () => {
+    expect(arquivosComSegredo(RAIZ)).toEqual([]);
+  });
+
+  it('controle: a busca acha os dois formatos e aceita a menção e a chave pública', () => {
+    const pasta = mkdtempSync(join(tmpdir(), 'segredos-'));
+    try {
+      git(pasta, ['init', '-q', '--template=']);
+      const letras = 'a'.repeat(24);
+      const arquivos = {
+        'chave.js': `const chave = 'sb_secret_${letras}';`,
+        'token.md': `token: eyJ${letras}.eyJ${letras}.${letras}`,
+        'mencao.md': 'A `sb_secret_…` e as chaves antigas (`eyJ…`) não entram aqui.',
+        'publica.js': `const chave = 'sb_publishable_${letras}';`,
+      };
+      for (const [nome, texto] of Object.entries(arquivos)) writeFileSync(join(pasta, nome), texto);
+      git(pasta, ['add', '.']);
+
+      expect(arquivosComSegredo(pasta)).toEqual(['chave.js', 'token.md']);
+    } finally {
+      rmSync(pasta, { recursive: true, force: true });
+    }
   });
 });

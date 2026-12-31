@@ -1,24 +1,27 @@
 // Confirmação no M3 (docs/direcoes/desenho/carrinho-pagamento.md, §5.9 e §9): uma pilha de dois
 // segmentos (a faixa primary-container com o h1 e os dados do pedido numa dl, e o resumo somente
-// leitura) e as duas ações. O h1 recebe o foco ao montar. A linha antiga, com o número e a forma do pedido
+// leitura) e as três ações. O h1 recebe o foco ao montar. A linha antiga, com o número e a forma do pedido
 // separados por "·", virou a dl "Pedido" / "Forma de pagamento" (troca confirmada pelo usuário em
 // 22/11/2026).
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import ConfirmationView from '@/views/ConfirmationView.vue';
-import { useUserStore } from '@/stores/userStore';
+import { listOrders } from '@/services/ordersService';
+import { useOrdersStore } from '@/stores/orders';
+
+vi.mock('@/services/ordersService', async (original) => ({ ...(await original()), listOrders: vi.fn() }));
 
 const Blank = { template: '<div />' };
 
 const PEDIDO = {
   id: 1001,
-  date: '2026-11-22T12:00:00.000Z',
-  status: 'Recebido',
+  date: '2026-11-22T12:00:00+00:00',
+  status: 'pending',
   total: 34.48,
-  paymentMethod: 'PIX',
-  address: { street: 'Rua Beira da Praia', neighborhood: 'Centro', city: 'Navegantes', state: 'SC', CEP: '88370000' },
+  paymentMethod: 'pix',
+  customerName: null,
   items: [
     {
       productId: 1,
@@ -47,19 +50,20 @@ let wrapper;
 afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
+  vi.resetAllMocks();
 });
 
-async function montarConfirmacao() {
+async function montarConfirmacao({ orders = [PEDIDO] } = {}) {
   localStorage.clear();
   const pinia = createPinia();
   setActivePinia(pinia);
-  const usuario = useUserStore();
-  usuario.orderHistory = [PEDIDO];
-  usuario.lastOrderId = PEDIDO.id;
+  const store = useOrdersStore();
+  store.orders = orders;
+  store.lastOrderId = PEDIDO.id;
 
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['/', '/confirmation', '/menu', '/profile'].map((path) => ({ path, component: Blank })),
+    routes: ['/', '/confirmation', '/menu', '/orders', '/admin/orders'].map((path) => ({ path, component: Blank })),
   });
   await router.push('/confirmation');
 
@@ -110,16 +114,77 @@ describe('ConfirmationView (Confirmação do Material 3)', () => {
     expect(resumo.findAll('.order-summary__detail').map((d) => d.text())).toEqual(['Sem tomate', '+1 bacon']);
   });
 
-  it('"Voltar ao cardápio" (filled) e "Ver meus pedidos" (tonal), fora da pilha', async () => {
+  it('"Ver como o dono recebe" (filled), aberto neste pedido, "Ver meus pedidos" (tonal) e "Voltar ao cardápio" (texto), fora da pilha', async () => {
     await montarConfirmacao();
     const links = wrapper.findAll('.confirmation-page__acoes a');
     expect(links.map((link) => [link.text(), link.attributes('href')])).toEqual([
+      ['Ver como o dono recebe', `/admin/orders?order=${PEDIDO.id}`],
+      ['Ver meus pedidos', '/orders'],
       ['Voltar ao cardápio', '/menu'],
-      // Âncora nos pedidos (desenho da Conta, §13): em 390, "Seus pedidos" fica a ~1300 px do topo
-      ['Ver meus pedidos', '/profile#seus-pedidos'],
     ]);
-    expect(links[0].classes()).toEqual(expect.arrayContaining(['m3-botao--filled', 'btn--lg']));
-    expect(links[1].classes()).toEqual(expect.arrayContaining(['m3-botao--tonal', 'btn--lg']));
+    ['m3-botao--filled', 'm3-botao--tonal', 'm3-botao--texto'].forEach((variante, i) => {
+      expect(links[i].classes()).toEqual(expect.arrayContaining([variante, 'btn--lg']));
+    });
     expect(wrapper.find('.confirmation-page__pilha .confirmation-page__acoes').exists()).toBe(false);
+  });
+
+  it('com o pedido na store, não consulta o servidor', async () => {
+    await montarConfirmacao();
+    expect(listOrders).not.toHaveBeenCalled();
+  });
+});
+
+// A lista não fica no navegador: ao recarregar, a tela abre só com o número do pedido
+describe('ConfirmationView recarregada', () => {
+  const regiao = () => wrapper.find('[role="status"]');
+
+  it('busca no servidor e, quando ele responde, mostra o pedido e leva o foco ao título', async () => {
+    let responder;
+    listOrders.mockReturnValue(new Promise((resolve) => (responder = resolve)));
+    await montarConfirmacao({ orders: [] });
+    expect(wrapper.findAll('h1').map((h) => h.text())).toEqual(['Seu pedido']);
+    expect(regiao().text()).toBe('Buscando seu pedido…');
+    expect(wrapper.find('a').exists()).toBe(false);
+
+    responder({ result: 'ok', orders: [PEDIDO] });
+    await flushPromises();
+    expect(dados()).toEqual([
+      ['Pedido', '#1001'],
+      ['Forma de pagamento', 'PIX'],
+    ]);
+    expect(wrapper.findAll('h1').map((h) => h.text())).toEqual(['Pedido recebido']);
+    expect(document.activeElement).toBe(wrapper.find('h1').element);
+  });
+
+  it.each([
+    ['o pedido não está mais lá', { result: 'ok', orders: [] }, 'Não encontramos esse pedido', 'Cada pedido fica guardado por 7 dias.', []],
+    ['o servidor não responde', { result: 'offline' }, 'Não conseguimos carregar o pedido agora', 'Tente de novo em instantes.', ['Tentar de novo']],
+  ])('quando %s, diz isso e leva a "Meus pedidos"', async (_, resposta, titulo, texto, botoes) => {
+    listOrders.mockResolvedValue(resposta);
+    await montarConfirmacao({ orders: [] });
+
+    expect(regiao().find('.empty-state__title').text()).toBe(titulo);
+    expect(regiao().find('.empty-state__text').text()).toBe(texto);
+    expect(regiao().findAll('button').map((botao) => botao.text())).toEqual(botoes);
+    const link = regiao().find('a');
+    expect([link.text(), link.attributes('href')]).toEqual(['Ver meus pedidos', '/orders']);
+  });
+
+  it('"Tentar de novo" busca outra vez, com o foco no título, até o pedido aparecer', async () => {
+    listOrders.mockResolvedValue({ result: 'offline' });
+    await montarConfirmacao({ orders: [] });
+    const tentar = () => regiao().find('button').trigger('click');
+
+    await tentar();
+    expect(regiao().text()).toBe('Buscando seu pedido…');
+    expect(document.activeElement).toBe(wrapper.find('h1').element);
+    await flushPromises();
+    expect(regiao().find('.empty-state__title').text()).toBe('Não conseguimos carregar o pedido agora');
+
+    listOrders.mockResolvedValue({ result: 'ok', orders: [PEDIDO] });
+    await tentar();
+    await flushPromises();
+    expect(dados()[0]).toEqual(['Pedido', '#1001']);
+    expect(document.activeElement).toBe(wrapper.find('h1').element);
   });
 });

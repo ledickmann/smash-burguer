@@ -2,6 +2,8 @@
 // persistência põe no estado qualquer JSON válido, sem olhar os tipos; um campo trocado
 // (um histórico que não é lista, uma quantidade em texto) quebraria as telas que o usam.
 
+import { paymentLabel } from '@/utils/paymentMethods';
+
 const isText = (value) => typeof value === 'string';
 
 /** Objeto comum: nem `null`, nem lista. */
@@ -29,6 +31,27 @@ export const isOrderLine = (item) =>
   isOptionalList(item.removedIngredients, isText) &&
   isOptionalList(item.additionals, isAdditional) &&
   (item.observation === undefined || isText(item.observation));
+
+const REQUEST_ID = /^[0-9a-f]{32}$/;
+
+// Pedido enviado e ainda sem resposta. Com um id fora do formato, o servidor recusaria todo pedido
+export const isPendingOrder = (pending) =>
+  isPlainObject(pending) &&
+  REQUEST_ID.test(pending.requestId) &&
+  Boolean(paymentLabel(pending.paymentMethod)) &&
+  isTextUpTo(pending.customerName, 40) &&
+  isText(pending.signature);
+
+// O token vai num cabeçalho HTTP: um caractere que não cabe nele derruba a chamada antes de sair
+const HEADER_SAFE = /^[\x21-\x7e]+$/;
+
+// Sessão do visitante, escrita pela biblioteca do Supabase. O resto ela recupera ou o servidor recusa
+export const isVisitorSession = (session) =>
+  isPlainObject(session) &&
+  HEADER_SAFE.test(session.access_token) &&
+  isText(session.refresh_token) &&
+  session.refresh_token !== '' &&
+  isText(session.user?.id);
 
 // Imagem de produto: o caminho-base das fotos do cardápio ou a imagem enviada pelo painel
 const IMAGE_PATH = /^\/images\/(foods|drinks|desserts)\/[a-z0-9-]+$/;
