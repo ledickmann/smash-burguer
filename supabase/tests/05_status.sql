@@ -24,10 +24,10 @@ insert into public.orders (id, visitor_id, request_id, payment_method, items, to
 overriding system value values
   (800001, 'aaaaaaaa-0000-4000-8000-000000000001', gen_random_uuid(), 'pix', '[]', 10, now()),
   (800002, 'bbbbbbbb-0000-4000-8000-000000000002', gen_random_uuid(), 'pix', '[]', 20, now()),
-  (800003, 'aaaaaaaa-0000-4000-8000-000000000001', gen_random_uuid(), 'pix', '[]', 30, now() - interval '7 days 1 minute'),
-  (800004, 'aaaaaaaa-0000-4000-8000-000000000001', gen_random_uuid(), 'pix', '[]', 40, now() - interval '6 days 23 hours');
+  (800003, 'aaaaaaaa-0000-4000-8000-000000000001', gen_random_uuid(), 'pix', '[]', 30, now() - interval '7 days'),
+  (800004, 'aaaaaaaa-0000-4000-8000-000000000001', gen_random_uuid(), 'pix', '[]', 40, now() - interval '6 days 23:59:59');
 
-insert into tap (linha) select plan(32);
+insert into tap (linha) select plan(33);
 
 insert into tap (linha) select results_eq(
   $$select c.relname::text collate "default", a.attname::text collate "default", x.grantee::regrole::text, x.privilege_type
@@ -40,6 +40,10 @@ insert into tap (linha) select results_eq(
   $$select roles::text collate "default", with_check like '%visitor_id = %auth.uid()%' from pg_policies
     where schemaname = 'public' and cmd in ('UPDATE', 'ALL')$$,
   $$values ('{authenticated}', true)$$, 'uma regra só de alteração, que prende o pedido ao dono');
+insert into tap (linha) select results_eq(
+  $$select m[1] collate "default" from pg_constraint, regexp_matches(pg_get_constraintdef(oid), '''([^'']*)''', 'g') m
+    where conrelid = 'public.orders'::regclass and conname = 'orders_status_check' order by 1$$,
+  $$values ('completed'), ('delivery'), ('pending'), ('preparing')$$, 'os status são só os quatro da tela');
 
 -- Visitante A
 set local role authenticated;
@@ -57,9 +61,9 @@ insert into tap (linha) select is(
   pg_temp.alteradas(format('update public.orders set status = %L where id = 800001', status)), 1, 'A leva o pedido a ' || status)
   from unnest(array['delivery', 'completed', 'pending', 'preparing']) with ordinality as s (status, ordem) order by ordem;
 insert into tap (linha) select is(
-  pg_temp.alteradas($$update public.orders set status = 'preparing' where id = 800004$$), 1, 'com 6 dias e 23 horas, ainda muda');
+  pg_temp.alteradas($$update public.orders set status = 'preparing' where id = 800004$$), 1, 'um segundo antes de 7 dias, ainda muda');
 insert into tap (linha) select is(
-  pg_temp.alteradas($$update public.orders set status = 'preparing' where id = 800003$$), 0, 'com 7 dias e 1 minuto, não');
+  pg_temp.alteradas($$update public.orders set status = 'preparing' where id = 800003$$), 0, 'com 7 dias, não');
 
 insert into tap (linha) select throws_ok(
   format('update public.orders set status = %L where id = 800001', status), '23514', null, format('A não inventa o status %L', status))
@@ -106,11 +110,12 @@ insert into tap (linha) select throws_ok(
 
 reset role;
 insert into tap (linha) select results_eq(
-  $$select id, status, total, visitor_id::text from public.orders where id between 800001 and 800004 order by id$$,
-  $$values (800001::bigint, 'delivery', 10::numeric, 'aaaaaaaa-0000-4000-8000-000000000001'),
-           (800002, 'pending', 20, 'bbbbbbbb-0000-4000-8000-000000000002'),
-           (800003, 'pending', 30, 'aaaaaaaa-0000-4000-8000-000000000001'),
-           (800004, 'delivery', 40, 'aaaaaaaa-0000-4000-8000-000000000001')$$,
+  $$select id, status, total, visitor_id::text, now() - created_at from public.orders
+    where id between 800001 and 800004 order by id$$,
+  $$values (800001::bigint, 'delivery', 10::numeric, 'aaaaaaaa-0000-4000-8000-000000000001', interval '0'),
+           (800002, 'pending', 20, 'bbbbbbbb-0000-4000-8000-000000000002', '0'),
+           (800003, 'pending', 30, 'aaaaaaaa-0000-4000-8000-000000000001', '7 days'),
+           (800004, 'delivery', 40, 'aaaaaaaa-0000-4000-8000-000000000001', '6 days 23:59:59')$$,
   'depois de todas as tentativas, só mudou o status, e só nos pedidos do A no prazo');
 insert into tap (linha) select * from finish();
 select linha from tap order by n;
