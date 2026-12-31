@@ -194,6 +194,21 @@ describe('AdminLayout abaixo de lg: a gaveta modal', () => {
     expect(document.activeElement).toBe(wrapper.find('main#conteudo').element);
   });
 
+  it('tocar na tela em que já se está também fecha a gaveta, com o foco no main', async () => {
+    const { router } = await montar('/admin/orders');
+    await abrirGaveta();
+    const pedidos = itens().find((item) => item.text() === 'Pedidos');
+    pedidos.element.focus();
+
+    await pedidos.trigger('click');
+    await flushPromises();
+
+    expect(router.currentRoute.value.fullPath).toBe('/admin/orders');
+    expect(gaveta().isVisible()).toBe(false);
+    expect(comInert()).toEqual([false, false, false]);
+    expect(document.activeElement).toBe(wrapper.find('main#conteudo').element);
+  });
+
   it('a troca de rota com o foco fora da gaveta não mexe no foco', async () => {
     const { router } = await montar('/admin/orders');
     botaoMenu().element.focus();

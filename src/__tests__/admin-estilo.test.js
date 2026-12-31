@@ -361,6 +361,10 @@ describe('páginas do painel (§5.3, §5.6, §5.9 a §5.11)', () => {
     expect(css.pedidos).not.toMatch(/letter-spacing:\s*0\.\d+em/);
   });
 
+  it('o pedido aberto pelo endereço para acima do lugar de um aviso', () => {
+    expect(css.pedidos).toMatch(/\.orders-list\s*>\s*li\s*\{[^}]*scroll-margin-bottom:\s*var\(--m3-toast-reserva\)/);
+  });
+
   it('o login do admin: scrim direto e o tracejado outline-variant do bloco do admin de teste', () => {
     expect(css.login).toMatch(/var\(--m3-scrim\)/);
     expect(css.login).toMatch(/1px dashed var\(--m3-outline-variant\)/);

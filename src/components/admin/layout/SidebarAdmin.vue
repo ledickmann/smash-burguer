@@ -18,7 +18,13 @@
 
       <div class="admin-sidebar__lista">
         <!-- Correspondência exata: o RouterLink só marca aria-current na rota exata -->
-        <RouterLink v-for="item in OPEN_SCREENS" :key="item.path" :to="item.path" class="admin-sidebar__item">
+        <RouterLink
+          v-for="item in OPEN_SCREENS"
+          :key="item.path"
+          :to="item.path"
+          class="admin-sidebar__item"
+          @click="$emit('navigate')"
+        >
           <font-awesome-icon :icon="item.icon" class="admin-sidebar__icon" aria-hidden="true" />
           <span>{{ item.title }}</span>
         </RouterLink>
@@ -47,7 +53,7 @@ const props = defineProps({
   },
 });
 
-defineEmits(["close"]);
+defineEmits(["close", "navigate"]);
 
 const navRef = ref(null);
 

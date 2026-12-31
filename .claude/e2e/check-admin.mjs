@@ -121,6 +121,28 @@ const conferir = async (w) => {
     await ctx.close();
   }
 
+  // Do toque em "Ver como o dono recebe" até "Concluído": o aviso não cobre os botões do pedido, e a página não pula
+  {
+    const { ctx, page } = await abrir('#/orders', { dados: PEDIU, pedidos: [pedido(1002, [LANCHE]), pedido(1001, [LANCHE])] });
+    await page.getByRole('link', { name: 'Ver como o dono recebe o pedido #1001' }).click();
+    await page.locator('#pedido-1001').waitFor();
+    await page.waitForTimeout(400);
+    const cobertos = () => page.locator('#pedido-1001').evaluate((card) => [...card.querySelectorAll('.order-actions a, .order-actions button')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      return !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }).map((el) => el.textContent.trim()));
+    const rolagem = await page.evaluate(() => scrollY);
+    for (const rotulo of ['Em preparo', 'A caminho', 'Concluído']) {
+      const alvo = await page.locator('#pedido-1001').getByRole('button', { name: 'Atualizar status' }).boundingBox();
+      await page.mouse.click(alvo.x + alvo.width / 2, alvo.y + alvo.height / 2);
+      await aviso(page, `Pedido #1001: ${rotulo}.`);
+      await page.waitForTimeout(500);
+      const estado = { cobertos: await cobertos(), avisos: await page.locator('.toast').count(), rolagem: await page.evaluate(() => scrollY) };
+      check((await status(page))[1] === rotulo && estado.cobertos.length === 0 && estado.avisos === 1 && estado.rolagem === rolagem, `"${rotulo}" com o toque: um aviso só, os botões do pedido livres e a página parada em ${rolagem}`, JSON.stringify(estado));
+    }
+    await ctx.close();
+  }
+
   // Coluna e gaveta
   {
     const { ctx, page } = await abrir('#/admin/orders?status=pending', { dados: PEDIU, pedidos: DOIS() });
@@ -160,6 +182,13 @@ const conferir = async (w) => {
       await page.waitForTimeout(400);
       const depois = await estado();
       check(!depois.open && page.url().endsWith('#/admin/orders') && depois.foco === 'conteudo', 'a troca só de query (?status=pending → sem filtro) leva o foco ao main', JSON.stringify({ ...depois, url: page.url() }));
+      await page.getByRole('button', { name: 'Alternar menu' }).click();
+      await page.waitForTimeout(300);
+      await page.locator('#admin-sidebar').getByRole('link', { name: 'Pedidos' }).click();
+      await page.waitForTimeout(400);
+      const mesma = await estado();
+      check(!mesma.open && mesma.foco === 'conteudo', 'tocar em "Pedidos" já em Pedidos fecha a gaveta', JSON.stringify(mesma));
+      if (mesma.open) await page.keyboard.press('Escape');
       await page.getByRole('button', { name: 'Alternar menu' }).click();
       await page.waitForTimeout(300);
       await page.locator('#admin-sidebar').getByRole('link', { name: 'Voltar para a loja' }).click();

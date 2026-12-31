@@ -266,7 +266,7 @@ onBeforeUnmount(() => {
 const keepFocus = async (button) => {
   await nextTick();
   const lost = !button.isConnected || button.disabled;
-  if (lost && [document.body, button].includes(document.activeElement)) titleRef.value?.focus();
+  if (lost && [document.body, button].includes(document.activeElement)) titleRef.value?.focus({ preventScroll: ultimaPorPonteiro });
 };
 
 const outcomeOf = (id, { result, status }) => {
@@ -286,19 +286,18 @@ const outcomeOf = (id, { result, status }) => {
   };
 };
 
-// O aviso de erro não expira: a tentativa seguinte o tira
-const failureNotices = {};
+// Um aviso por pedido: os seguidos cobririam os botões do card, e o de erro não expira
+const notices = {};
 
 const updateStatus = async (order, event) => {
   const button = event.currentTarget;
-  toast.dismiss(failureNotices[order.id]);
+  toast.dismiss(notices[order.id]);
   const change = ordersStore.advanceStatus(order.id);
   await keepFocus(button);
   const outcome = await change;
   if (!outcome) return;
 
-  const notice = toast.show(outcomeOf(order.id, outcome));
-  if (outcome.result === "offline") failureNotices[order.id] = notice;
+  notices[order.id] = toast.show(outcomeOf(order.id, outcome));
   await keepFocus(button);
   // O aviso cobriria o botão focado. O jsdom não tem scrollIntoView
   if (!ultimaPorPonteiro) document.activeElement?.scrollIntoView?.({ block: "nearest" });

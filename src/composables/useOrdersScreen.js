@@ -23,7 +23,7 @@ export function useOrdersScreen() {
   // Uma vez só, e nunca de quem já foi a outro lugar da página
   let revealed = false;
   const reveal = () => {
-    const target = document.getElementById(orderAnchor(route.query.order));
+    const target = document.getElementById(orderAnchor(Number(route.query.order)));
     if (revealed || !target) return;
     revealed = true;
     if (![document.body, document.getElementById('conteudo')].includes(document.activeElement)) return;

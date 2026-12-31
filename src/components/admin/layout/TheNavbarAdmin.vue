@@ -94,7 +94,7 @@ const handleToggleSidebar = () => toggleSidebar(toggleRef.value);
 // de página a cada letra tiraria o foco do campo
 const SEARCHABLE = OPEN_SCREENS.filter((screen) => screen.searchable);
 const SEARCH_LABEL = `Buscar ${new Intl.ListFormat("pt-BR").format(SEARCHABLE.map(({ title }) => title.toLowerCase()))}`;
-const isSearchable = () => SEARCHABLE.some((screen) => screen.path === route.path);
+const isSearchable = () => SEARCHABLE.some((screen) => screen.path === route.matched.at(-1)?.path);
 
 const searchQuery = computed(() => searchQueryOf(route.query.q));
 const handleSearch = (text) => {

@@ -232,6 +232,16 @@ describe('OrderManagement: busca no servidor', () => {
     expect(document.activeElement).toBe(card.find('article').element);
     expect(rolar.mock.contexts).toEqual([card.element]);
   });
+
+  it('com ?order= que não é número, não procura elemento nenhum da página', async () => {
+    const outro = document.createElement('h2');
+    outro.id = 'pedido-detalhes-titulo';
+    outro.tabIndex = -1;
+    document.body.append(outro);
+    await mountPage('/admin/orders?order=detalhes-titulo', pedido(1050));
+
+    expect(document.activeElement).toBe(document.body);
+  });
 });
 
 describe('OrderManagement: mudar o status', () => {
@@ -292,6 +302,15 @@ describe('OrderManagement: mudar o status', () => {
       'Não conseguimos mudar o status do pedido #1050 agora. Tente de novo em instantes.',
       'Pedido #1051: Em preparo.',
     ]);
+  });
+
+  it('avanços seguidos do mesmo pedido deixam um aviso só, que não cobre os botões dele', async () => {
+    const { wrapper, toast } = await mountPage();
+    await clicar(updateButtons(wrapper)[0]);
+    await clicar(updateButtons(wrapper)[1]);
+    await clicar(updateButtons(wrapper)[0]);
+
+    expect(toast.toasts.map(({ message }) => message)).toEqual(['Pedido #2: A caminho.', 'Pedido #1: A caminho.']);
   });
 
   it('pedido já alterado em outra aba: mostra o status de lá e avisa', async () => {
@@ -357,6 +376,23 @@ describe('OrderManagement: mudar o status', () => {
 
     expect(updateButtons(wrapper)[0].attributes('disabled')).toBeDefined();
     expect(document.activeElement).toBe(wrapper.find('h1').element);
+  });
+
+  it('ao concluir pelo ponteiro, o foco vai ao título sem levar a página ao topo; pelo teclado, leva', async () => {
+    const { wrapper } = await mountPage('/admin/orders', pedido(1051, { status: 'delivery' }), pedido(1050, { status: 'delivery' }));
+    setOrderStatus.mockImplementation(async ({ id }) => ({ result: 'updated', order: pedido(id, { status: 'completed' }) }));
+    const focar = vi.spyOn(wrapper.find('h1').element, 'focus');
+
+    updateButtons(wrapper)[0].element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    updateButtons(wrapper)[0].element.focus();
+    await clicar(updateButtons(wrapper)[0]);
+    expect(document.activeElement).toBe(wrapper.find('h1').element);
+    expect(focar).toHaveBeenLastCalledWith({ preventScroll: true });
+
+    updateButtons(wrapper)[1].element.focus();
+    updateButtons(wrapper)[1].element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await clicar(updateButtons(wrapper)[1]);
+    expect(focar).toHaveBeenLastCalledWith({ preventScroll: false });
   });
 
   it('os Detalhes abertos acompanham o pedido', async () => {

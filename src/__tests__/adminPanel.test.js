@@ -179,6 +179,14 @@ describe('telas do painel', () => {
     expect(router.currentRoute.value.query).toEqual({ status: 'pending' });
   });
 
+  it('o endereço com barra no fim é a mesma tela para a busca', async () => {
+    const { wrapper, router } = await mountAdmin(TheNavbarAdmin, '/admin/orders/');
+
+    await wrapper.find('#busca-admin').setValue('maria');
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ q: 'maria' });
+  });
+
   it('numa tela sem busca, só o Enter leva à primeira tela que busca, e nunca a uma fechada', async () => {
     const { wrapper, router } = await mountAdmin(TheNavbarAdmin, '/admin');
 
